@@ -4,6 +4,7 @@ import argparse
 import signal
 import sys
 from NetworkMgr.logger import set_verbose, log_info
+from NetworkMgr.tray_backend import VALID_BACKENDS
 from NetworkMgr.trayicon import TrayIcon
 
 signal.signal(signal.SIGINT, signal.SIG_DFL)
@@ -19,13 +20,19 @@ def main():
         action='store_true',
         help='enable verbose debug logging to stdout during connection attempts',
     )
+    parser.add_argument(
+        '--tray-backend',
+        choices=VALID_BACKENDS,
+        default=None,
+        help='tray icon backend to use (default: auto, or NETWORKMGR_TRAY_BACKEND)',
+    )
     args = parser.parse_args()
 
     if args.verbose:
         set_verbose(True)
         log_info('Verbose mode enabled. Network and VPN connection events will be logged here.')
 
-    TrayIcon(verbose=args.verbose).run()
+    TrayIcon(verbose=args.verbose, tray_backend=args.tray_backend).run()
 
 
 if __name__ == '__main__':

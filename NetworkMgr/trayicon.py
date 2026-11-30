@@ -91,6 +91,10 @@ from NetworkMgr.logger import (
     log_warning,
     log_error
 )
+from NetworkMgr.tray_backend import (
+    build_dbusmenu_connection_row,
+    create_tray_backend,
+)
 
 gettext.bindtextdomain('NetworkMgr', '/usr/local/share/locale')
 gettext.textdomain('NetworkMgr')
@@ -211,14 +215,14 @@ class TrayIcon:
         """
         Gtk.main_quit()
 
-    def __init__(self, verbose=False):
+    def __init__(self, verbose=False, tray_backend=None):
         if verbose:
             set_verbose(True)
         self.cardinfo = None
-        self.status_icon = Gtk.StatusIcon()
-        self.status_icon.set_visible(True)
-        self.status_icon.connect("activate", self.left_click)
-        self.status_icon.connect('popup-menu', self.menu_requested)
+        self.tray_backend = create_tray_backend(
+            self.build_menu, preferred=tray_backend
+        )
+        self.status_icon = getattr(self.tray_backend, 'status_icon', None)
         # Built on demand by the menu and dialog builders below.
         self.thr = None
         self.menu = None
@@ -248,28 +252,8 @@ class TrayIcon:
         self.private_key_chooser = None
         self.private_key_passwd = None
         self.eap_rows = {}
-
-    def left_click(self, status_icon):
-        """Pop the menu up under a left click on the tray icon.
-
-        Args:
-            status_icon (Gtk.StatusIcon): the icon that was clicked.
-        """
-        button = 1
-        time = Gtk.get_current_event_time()
-        position = Gtk.StatusIcon.position_menu
-        self.build_menu().popup(None, None, position, status_icon, button, time)
-
-    def menu_requested(self, status_icon, button, time):
-        """Pop the menu up for a right click or a popup-menu key press.
-
-        Args:
-            status_icon (Gtk.StatusIcon): the icon that was clicked.
-            button (int): the mouse button number GTK reported.
-            time (int): the event's timestamp, passed straight to popup().
-        """
-        position = Gtk.StatusIcon.position_menu
-        self.build_menu().popup(None, None, position, status_icon, button, time)
+        if self.tray_backend.uses_attached_menu:
+            self.update_tray()
 
     def _connection_menu_row(
         self, name, is_connected, on_toggle, on_configure=None, is_enabled=None
@@ -280,6 +264,13 @@ class TrayIcon:
         - <botao1>: Connect icon when disabled/disconnected, or Red X icon when active.
         - <botao2>: Gear icon to open the connection's configuration window.
         """
+        if not self.tray_backend.supports_custom_menu_widgets:
+            return build_dbusmenu_connection_row(
+                name, is_connected, on_toggle, on_configure, is_enabled,
+                connect_label=_("Connect"),
+                disconnect_label=_("Disconnect"),
+                configure_label=_("Configure"),
+            )
         if is_enabled is None:
             is_enabled = is_connected
         _ensure_menu_row_css()
@@ -385,21 +376,27 @@ class TrayIcon:
         menu_item.connect("activate", _on_activate)
         return menu_item
 
-    def build_menu(self):
+    def build_menu(self, request_scan=True):
         """Build the whole tray menu.
 
         The refresh tick collects only what the icon and the tooltip show,
         so the interfaces are read here instead. That is about 10 ms, which
         a click can afford. The scan list under each wireless card costs
-        more again, so it is filled when its submenu opens rather than now.
+        more again, so it is filled when its submenu opens rather than now
+        (except under AppIndicator/DBusMenu, which needs submenus populated
+        ahead of time).
+
+        Args:
+            request_scan (bool): True to trigger a background Wi-Fi scan.
 
         Returns:
-            Gtk.Menu: the assembled menu, ready to pop up.
+            Gtk.Menu: the assembled menu, ready to pop up or attach.
         """
         self.menu = Gtk.Menu()
-        # Asked for, not waited on: this refreshes the list for the next
-        # look, while the submenu below is drawn from what is known now.
-        request_scan_all()
+        if request_scan:
+            # Asked for, not waited on: this refreshes the list for the next
+            # look, while the submenu below is drawn from what is known now.
+            request_scan_all()
         # The refresh tick deliberately does not collect this.
         self.cardinfo = network_dictionary()
         wg_info = wg_dictionary(self.wg_service)
@@ -667,6 +664,8 @@ class TrayIcon:
         avconnmenu.set_submenu(wiconncmenu)
         wiconncmenu.connect("show", self.fill_wifi_list, wifi_card, cssid,
                             passes)
+        if self.tray_backend.uses_attached_menu:
+            self.fill_wifi_list(wiconncmenu, wifi_card, cssid, passes)
         self.menu.append(avconnmenu)
 
     def forget_list_menu(self, wifi_card):
@@ -684,6 +683,8 @@ class TrayIcon:
         forget_item = Gtk.MenuItem(_("Forget Network"))
         forget_item.set_submenu(forget_menu)
         forget_menu.connect("show", self.fill_forget_list, wifi_card)
+        if self.tray_backend.uses_attached_menu:
+            self.fill_forget_list(forget_menu, wifi_card)
         self.menu.append(forget_item)
 
     def fill_forget_list(self, submenu, wifi_card):
@@ -1124,13 +1125,15 @@ class TrayIcon:
         GLib.idle_add(self.update_tray)
 
     def update_tray(self):
-        """Redraw the tray icon and its tooltip from the last light refresh.
+        """Redraw the tray icon, tooltip, and attached menu (if any).
 
         Returns:
             bool: False, so GLib.idle_add does not call this again.
         """
         self.update_tray_icon()
-        self.status_icon.set_tooltip_text(self.traystate['tooltip'])
+        self.tray_backend.set_tooltip(self.traystate['tooltip'])
+        if self.tray_backend.uses_attached_menu:
+            self.tray_backend.set_menu(self.build_menu(request_scan=False))
         return False
 
     def update_tray_loop(self):
@@ -1176,7 +1179,7 @@ class TrayIcon:
         # NetworkManager does it, so there is no new artwork to install.
         frames = ('nm-signal-00', 'nm-signal-25', 'nm-signal-50',
                   'nm-signal-75', 'nm-signal-100')
-        self.status_icon.set_from_icon_name(
+        self.tray_backend.set_icon(
             frames[self.connect_frame % len(frames)]
         )
         self.connect_frame += 1
@@ -1213,7 +1216,7 @@ class TrayIcon:
                 icon_name = 'nm-no-connection'
             else:
                 icon_name = self.signal_icon_name(wifi_state, '')
-        self.status_icon.set_from_icon_name(icon_name)
+        self.tray_backend.set_icon(icon_name, self.traystate.get('tooltip', ''))
 
     def run(self):
         """Start the background refresh thread and hand control to GTK.
