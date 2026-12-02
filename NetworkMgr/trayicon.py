@@ -258,11 +258,19 @@ class TrayIcon:
             self.update_tray()
 
     def _connection_menu_row(
-        self, name, is_connected, on_toggle, on_configure=None, is_enabled=None
+        self,
+        name,
+        is_connected,
+        on_toggle,
+        on_configure=None,
+        is_enabled=None,
+        leading_icon=None,
+        toggle_tooltip=None,
+        configure_tooltip=None,
     ):
         """Build a compact single-row menu item: <Nome>   <botao1><botao2>.
 
-        - <Nome>: Connection name with a subtle status indicator dot.
+        - <Nome>: Connection name with a subtle status indicator dot (or custom icon).
         - <botao1>: Connect icon when disabled/disconnected, or Red X icon when active.
         - <botao2>: Gear icon to open the connection's configuration window.
         """
@@ -281,11 +289,15 @@ class TrayIcon:
         row.set_margin_top(2)
         row.set_margin_bottom(2)
 
-        status_dot = _svg_icon(
-            _STATUS_CONNECTED_SVG if is_connected else _STATUS_DISCONNECTED_SVG,
-            size=10,
+        icon_widget = (
+            leading_icon
+            if leading_icon is not None
+            else _svg_icon(
+                _STATUS_CONNECTED_SVG if is_connected else _STATUS_DISCONNECTED_SVG,
+                size=10,
+            )
         )
-        row.pack_start(status_dot, False, False, 0)
+        row.pack_start(icon_widget, False, False, 0)
 
         name_label = Gtk.Label(label=name)
         name_label.set_xalign(0.0)
@@ -311,7 +323,9 @@ class TrayIcon:
         )
         btn1.set_always_show_image(True)
         btn1.set_tooltip_text(
-            _("Disconnect %s") % name if is_enabled else _("Connect %s") % name
+            toggle_tooltip
+            if toggle_tooltip is not None
+            else (_("Disconnect %s") % name if is_enabled else _("Connect %s") % name)
         )
         btn_box.pack_start(btn1, False, False, 0)
 
@@ -323,7 +337,11 @@ class TrayIcon:
             btn2.get_style_context().add_class("nm-row-action-btn")
             btn2.set_image(_svg_icon(_CONFIGURE_GEAR_SVG, size=16))
             btn2.set_always_show_image(True)
-            btn2.set_tooltip_text(_("Configure %s") % name)
+            btn2.set_tooltip_text(
+                configure_tooltip
+                if configure_tooltip is not None
+                else _("Configure %s") % name
+            )
             btn_box.pack_start(btn2, False, False, 0)
 
         row.pack_end(btn_box, False, False, 0)
@@ -563,30 +581,25 @@ class TrayIcon:
                     d_title.set_sensitive(False)
                     self.menu.append(d_title)
                     self.wifi_list_menu(netcard, None, False)
-                    diswifi = Gtk.MenuItem(_("Disable Wifi %s") % wifinum)
-                    diswifi.connect("activate", self.disable_wifi, netcard)
-                    self.menu.append(diswifi)
                 else:
-                    ssid = cards[netcard]['state']["ssid"]
+                    ssid = cards[netcard]['state']["ssid"] or netcard
                     signal = cards[netcard]['signal'] or 0
                     wc_title = Gtk.MenuItem(_("WiFi %s Connected") % wifinum)
                     wc_title.set_sensitive(False)
                     self.menu.append(wc_title)
-                    connection_item = Gtk.ImageMenuItem(ssid)
-                    connection_item.set_image(self.wifi_signal_icon(signal))
-                    connection_item.show()
-                    disconnect_item = Gtk.MenuItem(_("Disconnect from %s") % ssid)
-                    disconnect_item.connect("activate", self.disconnect_wifi,
-                                            netcard)
-                    self.menu.append(connection_item)
-                    self.menu.append(disconnect_item)
+                    self.menu.append(
+                        self._connection_menu_row(
+                            ssid,
+                            True,
+                            lambda nc=netcard: self.disconnect_wifi(None, nc),
+                            lambda nc=netcard: self.configuration_window_open(None, nc),
+                            is_enabled=True,
+                            leading_icon=self.wifi_signal_icon(signal),
+                            toggle_tooltip=_("Disconnect from %s") % ssid,
+                            configure_tooltip=_("Configure %s") % netcard,
+                        )
+                    )
                     self.wifi_list_menu(netcard, ssid, True)
-                    diswifi = Gtk.MenuItem(_("Disable Wifi %s") % wifinum)
-                    diswifi.connect("activate", self.disable_wifi, netcard)
-                    self.menu.append(diswifi)
-                    configure_item = Gtk.ImageMenuItem(_("Configure %s") % netcard)
-                    configure_item.connect("activate", self.configuration_window_open, netcard)
-                    self.menu.append(configure_item)
                 self.menu.append(Gtk.SeparatorMenuItem())
                 wifinum += 1
 

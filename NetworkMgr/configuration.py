@@ -2029,6 +2029,8 @@ class NetworkSettingsWindow(Gtk.Window):
 
     def refresh_connections(self):
         """Populate Ethernet, Wi-Fi, and VPN sections in the TreeStore."""
+        prev = self._selected_item()
+        prev_key = (prev['category'], prev['subtype'], prev['id']) if prev else None
         self.tree_store.clear()
 
         card_info = network_dictionary()
@@ -2175,7 +2177,30 @@ class NetworkSettingsWindow(Gtk.Window):
             )
 
         self.tree_view.expand_all()
+        if prev_key is not None:
+            self._select_item_by_key(prev_key)
         self._on_selection_changed(self.tree_view.get_selection())
+
+    def _select_item_by_key(self, target_key):
+        """Re-select a row matching `(category, subtype, id)` after refresh."""
+        selection = self.tree_view.get_selection()
+
+        def _walk(tree_iter):
+            while tree_iter is not None:
+                if (
+                    self.tree_store[tree_iter][4],
+                    self.tree_store[tree_iter][6],
+                    self.tree_store[tree_iter][5],
+                ) == target_key:
+                    selection.select_iter(tree_iter)
+                    return True
+                child = self.tree_store.iter_children(tree_iter)
+                if child is not None and _walk(child):
+                    return True
+                tree_iter = self.tree_store.iter_next(tree_iter)
+            return False
+
+        _walk(self.tree_store.get_iter_first())
 
     def _selected_item(self):
         sel = self.tree_view.get_selection()
@@ -2204,8 +2229,60 @@ class NetworkSettingsWindow(Gtk.Window):
         is_nic = has_item and item['category'] == 'nic'
         is_vpn = has_item and item['category'] == 'vpn'
         is_unmanaged = is_nic and item['state'] == 'Unmanaged'
+        is_disabled = is_nic and item['state'].startswith('Disabled')
+        is_unplugged = (
+            is_nic
+            and item['subtype'] == 'ethernet'
+            and item['state'].startswith('Unplug')
+        )
         self.edit_btn.set_sensitive(has_item and not is_unmanaged)
-        self.toggle_btn.set_sensitive(has_item and not is_unmanaged)
+        if is_nic and not is_unmanaged:
+            nic = item['id']
+            if item['subtype'] == 'wifi':
+                if is_disabled:
+                    self.toggle_btn.set_label(f"Enable {nic}")
+                    self.toggle_btn.set_tooltip_text(
+                        f"Enable wireless interface {nic}"
+                    )
+                else:
+                    self.toggle_btn.set_label(f"Disable {nic}")
+                    self.toggle_btn.set_tooltip_text(
+                        f"Disable wireless interface {nic}"
+                    )
+                self.toggle_btn.set_sensitive(True)
+            else:
+                if is_disabled:
+                    self.toggle_btn.set_label(f"Enable {nic}")
+                    self.toggle_btn.set_tooltip_text(f"Enable interface {nic}")
+                    self.toggle_btn.set_sensitive(True)
+                elif is_unplugged:
+                    self.toggle_btn.set_label(f"Disable {nic}")
+                    self.toggle_btn.set_tooltip_text(
+                        f"Interface {nic} has no cable connected"
+                    )
+                    self.toggle_btn.set_sensitive(False)
+                else:
+                    self.toggle_btn.set_label(f"Disable {nic}")
+                    self.toggle_btn.set_tooltip_text(f"Disable interface {nic}")
+                    self.toggle_btn.set_sensitive(True)
+        elif is_vpn:
+            is_connected = (
+                item['state'].startswith('Connected')
+                or item['state'] == 'Connecting'
+            )
+            self.toggle_btn.set_label("Disconnect" if is_connected else "Connect")
+            self.toggle_btn.set_tooltip_text(
+                "Disconnect the selected VPN connection"
+                if is_connected
+                else "Connect the selected VPN connection"
+            )
+            self.toggle_btn.set_sensitive(True)
+        else:
+            self.toggle_btn.set_label("Connect / Disconnect")
+            self.toggle_btn.set_tooltip_text(
+                "Enable or disable the selected interface, or connect/disconnect a VPN"
+            )
+            self.toggle_btn.set_sensitive(False)
         self.manage_btn.set_sensitive(is_nic)
         if is_nic:
             self.manage_btn.set_label(
@@ -2342,20 +2419,21 @@ class NetworkSettingsWindow(Gtk.Window):
         is_connected = item['state'].startswith('Connected') or item['state'] == 'Connecting'
 
         if item['category'] == 'nic':
+            is_disabled = item['state'].startswith('Disabled')
             if item['subtype'] == 'wifi':
-                if is_connected:
-                    if disable_wifi(ident):
-                        show_connection_notification(ident, False)
-                else:
+                if is_disabled:
                     if enable_wifi(ident):
                         show_connection_notification(ident, True)
-            else:
-                if is_connected:
-                    if stop_network_card(ident):
-                        show_connection_notification(ident, False)
                 else:
+                    if disable_wifi(ident):
+                        show_connection_notification(ident, False)
+            else:
+                if is_disabled:
                     if start_network_card(ident):
                         show_connection_notification(ident, True)
+                elif not item['state'].startswith('Unplug'):
+                    if stop_network_card(ident):
+                        show_connection_notification(ident, False)
             self._notify_changed()
             return
 
