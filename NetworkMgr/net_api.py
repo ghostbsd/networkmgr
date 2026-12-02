@@ -16,12 +16,12 @@ from subprocess import (
     DEVNULL,
     PIPE,
     CalledProcessError,
-    CompletedProcess,
     Popen,
     TimeoutExpired,
     run,
     check_output
 )
+from types import SimpleNamespace
 import os
 import re
 import tempfile
@@ -131,21 +131,46 @@ def _run(*args, check=False):
     return run(args, capture_output=True, text=True, check=check)
 
 
-def _run_cancellable(*args, deadline=None, cancel_event=None):
-    """Run a command without a shell, bounded by ``deadline`` and ``cancel_event``.
+def _spawn_cancellable(cmd, cmd_args):
+    """Spawn an allowlisted system command without a shell."""
+    if cmd == 'ifconfig':
+        return Popen(['ifconfig', *cmd_args], stdout=PIPE, stderr=PIPE, text=True)
+    if cmd == '/usr/sbin/service':
+        return Popen(
+            ['/usr/sbin/service', *cmd_args], stdout=PIPE, stderr=PIPE, text=True
+        )
+    if cmd == 'service':
+        return Popen(['service', *cmd_args], stdout=PIPE, stderr=PIPE, text=True)
+    if cmd == '/usr/sbin/wpa_supplicant':
+        return Popen(
+            ['/usr/sbin/wpa_supplicant', *cmd_args],
+            stdout=PIPE, stderr=PIPE, text=True,
+        )
+    if cmd == 'wpa_supplicant':
+        return Popen(
+            ['wpa_supplicant', *cmd_args], stdout=PIPE, stderr=PIPE, text=True
+        )
+    raise ValueError(f'Command not allowed in _run_cancellable: {cmd!r}')
+
+
+def _run_cancellable(cmd, *cmd_args, deadline=None, cancel_event=None):
+    """Run an allowlisted command without a shell, bounded by deadline/cancel.
 
     Returns:
         subprocess.CompletedProcess or None: the completed process, or None if
         cancelled or timed out before exiting.
     """
+    args = (cmd, *cmd_args)
     if cancel_event is not None and cancel_event.is_set():
         return None
     if deadline is not None and monotonic() >= deadline:
         return None
     try:
-        proc = Popen(args, stdout=PIPE, stderr=PIPE, text=True)
+        proc = _spawn_cancellable(cmd, cmd_args)
     except OSError as exc:
-        return CompletedProcess(args, 127, stdout='', stderr=str(exc))
+        return SimpleNamespace(
+            args=args, returncode=127, stdout='', stderr=str(exc)
+        )
     try:
         while True:
             if cancel_event is not None and cancel_event.is_set():
@@ -169,7 +194,12 @@ def _run_cancellable(*args, deadline=None, cancel_event=None):
             wait_time = step if remaining is None else min(step, remaining)
             try:
                 stdout, stderr = proc.communicate(timeout=wait_time)
-                return CompletedProcess(args, proc.returncode, stdout, stderr)
+                return SimpleNamespace(
+                    args=args,
+                    returncode=proc.returncode,
+                    stdout=stdout,
+                    stderr=stderr,
+                )
             except TimeoutExpired:
                 continue
     except BaseException:
