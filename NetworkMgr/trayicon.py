@@ -254,6 +254,9 @@ class TrayIcon:
         self.eap_rows = {}
         self._pwd_dialog_state = None
         self._eap_dialog_state = None
+        self._wifi_scan_cache = {}
+        self._wifi_scan_lock = threading.Lock()
+        self._wifi_scan_pending = set()
         if self.tray_backend.uses_attached_menu:
             self.update_tray()
 
@@ -581,6 +584,9 @@ class TrayIcon:
                     d_title.set_sensitive(False)
                     self.menu.append(d_title)
                     self.wifi_list_menu(netcard, None, False)
+                    diswifi = Gtk.MenuItem(_("Disable Wifi %s") % wifinum)
+                    diswifi.connect("activate", self.disable_wifi, netcard)
+                    self.menu.append(diswifi)
                 else:
                     ssid = cards[netcard]['state']["ssid"] or netcard
                     signal = cards[netcard]['signal'] or 0
@@ -600,6 +606,9 @@ class TrayIcon:
                         )
                     )
                     self.wifi_list_menu(netcard, ssid, True)
+                    diswifi = Gtk.MenuItem(_("Disable Wifi %s") % wifinum)
+                    diswifi.connect("activate", self.disable_wifi, netcard)
+                    self.menu.append(diswifi)
                 self.menu.append(Gtk.SeparatorMenuItem())
                 wifinum += 1
 
@@ -663,8 +672,9 @@ class TrayIcon:
         """
         Add the "Available Connections" submenu for one wireless card.
 
-        The submenu fills itself when opened, so a tray click does not pay
-        for a scan read.
+        Populates the submenu from cached scan results without running
+        scan-reading subprocesses on the GTK main thread, refreshing the
+        cache asynchronously in the background.
 
         Args:
             wifi_card (str): the interface whose scan results to list.
@@ -678,23 +688,27 @@ class TrayIcon:
         wiconncmenu.connect("show", self.fill_wifi_list, wifi_card, cssid,
                             passes)
         if self.tray_backend.uses_attached_menu:
-            self.fill_wifi_list(wiconncmenu, wifi_card, cssid, passes)
+            cached = self._wifi_scan_cache.get(wifi_card)
+            self._populate_wifi_submenu(
+                wiconncmenu, wifi_card, cssid, passes, cached
+            )
+            if cached is None:
+                self._schedule_wifi_scan_refresh([wifi_card])
         self.menu.append(avconnmenu)
 
-    def fill_wifi_list(self, submenu, wifi_card, cssid, passes):
-        """
-        Read the scan table and fill the Available Connections submenu.
-
-        Args:
-            submenu (Gtk.Menu): the submenu to fill.
-            wifi_card (str): the interface whose scan results to list.
-            cssid (str or None): the SSID already connected, if any.
-            passes (bool): True to leave cssid out of the list.
-        """
+    def _populate_wifi_submenu(self, submenu, wifi_card, cssid, passes,
+                               scan_results):
+        """Fill ``submenu`` from an in-memory scan-results dict (no I/O)."""
         for child in submenu.get_children():
             submenu.remove(child)
+        if scan_results is None:
+            loading_item = Gtk.MenuItem(label=_("Scanning..."))
+            loading_item.set_sensitive(False)
+            submenu.append(loading_item)
+            submenu.show_all()
+            return
         networks = sorted(
-            scan_networks(wifi_card).items(),
+            scan_results.items(),
             key=lambda item: (-item[1].get('signal', 0), item[0].lower()),
         )
         added = 0
@@ -708,6 +722,65 @@ class TrayIcon:
             empty_item.set_sensitive(False)
             submenu.append(empty_item)
         submenu.show_all()
+
+    def _schedule_wifi_scan_refresh(self, wifi_cards):
+        """Refresh cached scan results for ``wifi_cards`` on a background thread."""
+        with self._wifi_scan_lock:
+            to_scan = [
+                card for card in wifi_cards
+                if card not in self._wifi_scan_pending
+            ]
+            self._wifi_scan_pending.update(to_scan)
+        if not to_scan:
+            return
+
+        def _worker():
+            changed = False
+            try:
+                for card in to_scan:
+                    results = scan_networks(card)
+                    if self._wifi_scan_cache.get(card) != results:
+                        self._wifi_scan_cache[card] = results
+                        changed = True
+            finally:
+                with self._wifi_scan_lock:
+                    for card in to_scan:
+                        self._wifi_scan_pending.discard(card)
+            if changed and self.tray_backend.uses_attached_menu:
+                GLib.idle_add(self.update_tray)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def fill_wifi_list(self, submenu, wifi_card, cssid, passes):
+        """
+        Populate the Available Connections submenu without blocking GTK.
+
+        Shows cached results immediately and refreshes from ``scan_networks``
+        on a background thread.
+
+        Args:
+            submenu (Gtk.Menu): the submenu to fill.
+            wifi_card (str): the interface whose scan results to list.
+            cssid (str or None): the SSID already connected, if any.
+            passes (bool): True to leave cssid out of the list.
+        """
+        cached = self._wifi_scan_cache.get(wifi_card)
+        self._populate_wifi_submenu(submenu, wifi_card, cssid, passes, cached)
+
+        def _worker():
+            results = scan_networks(wifi_card)
+            self._wifi_scan_cache[wifi_card] = results
+
+            def _apply():
+                if submenu.get_visible():
+                    self._populate_wifi_submenu(
+                        submenu, wifi_card, cssid, passes, results
+                    )
+                return False
+
+            GLib.idle_add(_apply)
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def configuration_window_open(self, _widget, interface):
         """Open the configuration window for one interface.
@@ -733,13 +806,25 @@ class TrayIcon:
         """
         log_info(f'[WiFi] Connecting to open network "{ssid}" on interface {wifi_card}')
         self.connect_attempts = 0
-        wpa_reconfigure(wifi_card)
-        if not ssid_is_saved(ssid, wifi_card) \
-                and save_open_network(ssid, wifi_card) is None:
-            log_error(f'[WiFi] Failed to save open network "{ssid}" on {wifi_card}')
-            self.connection_failed(ssid, wifi_card)
-            return
-        self.start_connection(ssid, None, wifi_card)
+
+        def _prepare(cancel_event):
+            if cancel_event.is_set():
+                return False
+            wpa_reconfigure(wifi_card)
+            if cancel_event.is_set():
+                return False
+            if not ssid_is_saved(ssid, wifi_card) \
+                    and save_open_network(
+                        ssid, wifi_card, cancel_event=cancel_event
+                    ) is None:
+                if not cancel_event.is_set():
+                    log_error(
+                        f'[WiFi] Failed to save open network "{ssid}" on {wifi_card}'
+                    )
+                return False
+            return True
+
+        self.start_connection(ssid, None, wifi_card, prepare=_prepare)
 
     def connect_psk_network(self, _widget, network, wifi_card):
         """
@@ -754,8 +839,15 @@ class TrayIcon:
         log_info(f'[WiFi] Connecting to PSK network "{ssid}" on interface {wifi_card}')
         self.connect_attempts = 0
         if ssid_is_saved(network['ssid'], wifi_card):
-            wpa_reconfigure(wifi_card)
-            self.start_connection(network['ssid'], network, wifi_card)
+            def _prepare(cancel_event):
+                if cancel_event.is_set():
+                    return False
+                wpa_reconfigure(wifi_card)
+                return not cancel_event.is_set()
+
+            self.start_connection(
+                network['ssid'], network, wifi_card, prepare=_prepare
+            )
         else:
             log_debug(f'[WiFi] Network "{ssid}" is not saved yet; requesting passphrase from user')
             self.passphrase_dialog(network, wifi_card, False)
@@ -773,9 +865,16 @@ class TrayIcon:
         log_info(f'[WiFi] Connecting to Enterprise (EAP) network "{ssid}" on interface {wifi_card}')
         self.connect_attempts = 0
         if ssid_is_saved(network['ssid'], wifi_card):
-            wpa_reconfigure(wifi_card)
-            self.start_connection(network['ssid'], network, wifi_card,
-                                  enterprise=True)
+            def _prepare(cancel_event):
+                if cancel_event.is_set():
+                    return False
+                wpa_reconfigure(wifi_card)
+                return not cancel_event.is_set()
+
+            self.start_connection(
+                network['ssid'], network, wifi_card,
+                enterprise=True, prepare=_prepare
+            )
         else:
             log_debug(f'[WiFi] Network "{ssid}" is not saved yet; requesting enterprise credentials')
             self.eap_dialog(network, wifi_card, False)
@@ -1121,6 +1220,14 @@ class TrayIcon:
         while True:
             self.update_info()
             request_scan_all()
+            if self.tray_backend.uses_attached_menu and self.cardinfo:
+                wifi_cards = [
+                    card for card, info in self.cardinfo.get('cards', {}).items()
+                    if 'wlan' in card
+                    and info.get('state', {}).get('connection') != 'Disabled'
+                ]
+                if wifi_cards:
+                    self._schedule_wifi_scan_refresh(wifi_cards)
             sleep(30)
 
     def start_icon_animation(self):
@@ -1337,40 +1444,23 @@ class TrayIcon:
                 state, True, _("Connecting to %s...") % ssid
             )
 
-        def _worker():
-            if cancel_event.is_set():
-                end_wifi_connection(card, cancel_event)
-                GLib.idle_add(self._finish_connection_ui, cancel_event)
-                return
+        def _prepare(ev):
+            if ev.is_set():
+                return False
             wpa_reconfigure(card)
-            if cancel_event.is_set():
-                end_wifi_connection(card, cancel_event)
-                GLib.idle_add(self._finish_connection_ui, cancel_event)
-                return
+            if ev.is_set():
+                return False
             # Change the one field, do not delete and rebuild the block.
             if ssid_is_saved(ssid, card):
-                stored = update_psk_network(ssid, pwd, card)
-            else:
-                stored = save_psk_network(
-                    ssid, network['security'], pwd, card
-                ) is not None
-            if cancel_event.is_set():
-                end_wifi_connection(card, cancel_event)
-                GLib.idle_add(self._finish_connection_ui, cancel_event)
-                return
-            if not stored:
-                end_wifi_connection(card, cancel_event)
-                GLib.idle_add(self._finish_connection_ui, cancel_event)
-                if state is not None:
-                    GLib.idle_add(self._dismiss_dialog, state)
-                GLib.idle_add(self.connection_failed, ssid, card)
-                return
-            self.try_to_connect_to_ssid(
-                ssid, network, card, enterprise=False,
-                cancel_event=cancel_event, dialog_state=state
-            )
+                return update_psk_network(ssid, pwd, card, cancel_event=ev)
+            return save_psk_network(
+                ssid, network['security'], pwd, card, cancel_event=ev
+            ) is not None
 
-        _thread.start_new_thread(_worker, ())
+        _thread.start_new_thread(
+            self.try_to_connect_to_ssid,
+            (ssid, network, card, False, cancel_event, state, _prepare),
+        )
 
     def _finish_connection_ui(self, cancel_event):
         """Remove a finished Wi-Fi worker and stop the animation if none remain."""
@@ -1379,7 +1469,8 @@ class TrayIcon:
             self.stop_icon_animation()
         return False
 
-    def start_connection(self, ssid, network, card, enterprise=False):
+    def start_connection(self, ssid, network, card, enterprise=False,
+                         prepare=None):
         """
         Begin joining a network on a worker thread.
 
@@ -1394,23 +1485,27 @@ class TrayIcon:
             card (str): the interface to connect.
             enterprise (bool): True to reopen the EAP dialog rather than the
                 passphrase one when credentials are refused.
+            prepare (callable or None): optional ``prepare(cancel_event)``
+                callback run inside ``card_lock(card)`` before connecting.
         """
         cancel_event = begin_wifi_connection(card)
         self._active_wifi_connections.add(cancel_event)
         _thread.start_new_thread(
             self.try_to_connect_to_ssid,
-            (ssid, network, card, enterprise, cancel_event)
+            (ssid, network, card, enterprise, cancel_event, None, prepare)
         )
 
     def try_to_connect_to_ssid(self, ssid, network, card, enterprise=False,
-                               cancel_event=None, dialog_state=None):
+                               cancel_event=None, dialog_state=None,
+                               prepare=None):
         """
         Connect, then report the outcome.
 
         Runs on its own thread, so it must reach the UI through
-        GLib.idle_add. Holds the per-card lock across network selection,
-        association, and restoration so a concurrent disconnect or disable
-        cannot be undone by a pending worker.
+        GLib.idle_add. Holds the per-card lock across preparation, network
+        selection, association, and restoration so a concurrent disconnect,
+        disable, forget, or overlapping connection attempt cannot race or
+        corrupt daemon state.
 
         Args:
             ssid (str): the network name.
@@ -1422,6 +1517,8 @@ class TrayIcon:
                 begin_wifi_connection().
             dialog_state (dict or None): credentials dialog state dict to
                 update/dismiss on completion or retry.
+            prepare (callable or None): optional ``prepare(cancel_event)``
+                callback run under ``card_lock(card)`` before selection.
         """
         if cancel_event is None:
             cancel_event = begin_wifi_connection(card)
@@ -1436,6 +1533,24 @@ class TrayIcon:
                         f'cancelled before selection'
                     )
                     return
+                if prepare is not None:
+                    if not prepare(cancel_event):
+                        if cancel_event.is_set():
+                            log_debug(
+                                f'[WiFi] Connection attempt to "{ssid}" on {card} '
+                                f'cancelled during preparation'
+                            )
+                            return
+                        if dialog_state is not None:
+                            GLib.idle_add(self._dismiss_dialog, dialog_state)
+                        GLib.idle_add(self.connection_failed, ssid, card)
+                        return
+                    if cancel_event.is_set():
+                        log_debug(
+                            f'[WiFi] Connection attempt to "{ssid}" on {card} '
+                            f'cancelled after preparation'
+                        )
+                        return
                 selected = False
                 try:
                     if not connect_to_ssid(ssid, card, cancel_event=cancel_event):
@@ -1734,33 +1849,20 @@ class TrayIcon:
                 state, True, _("Connecting to %s...") % ssid
             )
 
-        def _worker():
-            if cancel_event.is_set():
-                end_wifi_connection(card, cancel_event)
-                GLib.idle_add(self._finish_connection_ui, cancel_event)
-                return
+        def _prepare(ev):
+            if ev.is_set():
+                return False
             wpa_reconfigure(card)
-            if cancel_event.is_set():
-                end_wifi_connection(card, cancel_event)
-                GLib.idle_add(self._finish_connection_ui, cancel_event)
-                return
-            if save_eap_network(ssid, eap_config, card) is None:
-                end_wifi_connection(card, cancel_event)
-                GLib.idle_add(self._finish_connection_ui, cancel_event)
-                if state is not None:
-                    GLib.idle_add(self._dismiss_dialog, state)
-                GLib.idle_add(self.connection_failed, ssid, card)
-                return
-            if cancel_event.is_set():
-                end_wifi_connection(card, cancel_event)
-                GLib.idle_add(self._finish_connection_ui, cancel_event)
-                return
-            self.try_to_connect_to_ssid(
-                ssid, network, card, enterprise=True,
-                cancel_event=cancel_event, dialog_state=state
-            )
+            if ev.is_set():
+                return False
+            return save_eap_network(
+                ssid, eap_config, card, cancel_event=ev
+            ) is not None
 
-        _thread.start_new_thread(_worker, ())
+        _thread.start_new_thread(
+            self.try_to_connect_to_ssid,
+            (ssid, network, card, True, cancel_event, state, _prepare),
+        )
 
     def on_eap_method_changed(self, combo):
         """Show only the fields the chosen EAP method uses.

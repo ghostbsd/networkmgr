@@ -23,6 +23,8 @@ gi.require_version('Gtk', '3.0')
 # pylint: disable=wrong-import-position
 from gi.repository import Gdk, Gtk, GLib, Pango
 from NetworkMgr.net_api import (
+    cancel_wifi_connection,
+    card_lock,
     default_card,
     disable_wifi,
     enable_wifi,
@@ -40,6 +42,8 @@ from NetworkMgr.net_api import (
     enable_slaac,
     disable_slaac,
     wait_for_address,
+    wpa_conf_networks,
+    wpa_daemon_available,
     wpa_networks,
     wpa_reconfigure,
 )
@@ -1730,8 +1734,8 @@ class SavedWiFiNetworksDialog(Gtk.Dialog):
         header.set_line_wrap(True)
         content.pack_start(header, False, False, 0)
 
-        # Columns: 0=SSID, 1=Interface, 2=Status
-        self.list_store = Gtk.ListStore(str, str, str)
+        # Columns: 0=SSID, 1=Interface, 2=Status, 3=DaemonAvailable
+        self.list_store = Gtk.ListStore(str, str, str, bool)
         self.tree_view = Gtk.TreeView(model=self.list_store)
         self.tree_view.set_headers_visible(True)
         selection = self.tree_view.get_selection()
@@ -1798,12 +1802,22 @@ class SavedWiFiNetworksDialog(Gtk.Dialog):
         for path in paths:
             it = model.get_iter(path)
             if it is not None:
-                rows.append((model[it][0], model[it][1]))
+                rows.append((model[it][0], model[it][1], model[it][3]))
         return rows
 
     def _on_selection_changed(self, _selection):
         selected = self._selected_rows()
-        self.forget_btn.set_sensitive(bool(selected))
+        can_forget = bool(selected) and all(avail for _, _, avail in selected)
+        self.forget_btn.set_sensitive(can_forget)
+        if selected and not can_forget:
+            self.forget_btn.set_tooltip_text(
+                "wpa_supplicant is not running on the selected interface; "
+                "enable Wi-Fi to forget saved networks."
+            )
+        else:
+            self.forget_btn.set_tooltip_text(
+                "Remove the selected wireless network(s) from saved credentials"
+            )
         if len(selected) > 1:
             self.forget_btn.set_label(f"Forget {len(selected)} Networks")
         else:
@@ -1816,7 +1830,11 @@ class SavedWiFiNetworksDialog(Gtk.Dialog):
             n for n in nics_list() if 'wlan' in n
         ]
         seen = set()
+        unavailable_nics = []
         for nic in nics:
+            if not wpa_daemon_available(nic):
+                unavailable_nics.append(nic)
+                continue
             for net in wpa_networks(nic):
                 ssid = net.get('ssid', '')
                 if not ssid:
@@ -1832,10 +1850,44 @@ class SavedWiFiNetworksDialog(Gtk.Dialog):
                     status = 'Disabled'
                 else:
                     status = 'Saved'
-                self.list_store.append([ssid, nic, status])
+                self.list_store.append([ssid, nic, status, True])
+
+        conf_fallback_used = False
+        if unavailable_nics:
+            conf_ssids = wpa_conf_networks()
+            if conf_ssids:
+                conf_fallback_used = True
+                for nic in unavailable_nics:
+                    for ssid in conf_ssids:
+                        key = (nic, ssid)
+                        if key in seen:
+                            continue
+                        seen.add(key)
+                        self.list_store.append(
+                            [ssid, nic, 'Saved (daemon offline)', False]
+                        )
 
         count = len(self.list_store)
-        if count == 0:
+        if unavailable_nics:
+            unavail_str = ', '.join(unavailable_nics)
+            if count == 0:
+                self.status_label.set_text(
+                    f"wpa_supplicant is unavailable on {unavail_str}; "
+                    "saved networks could not be loaded."
+                )
+            elif conf_fallback_used:
+                noun = "network" if count == 1 else "networks"
+                self.status_label.set_text(
+                    f"{count} saved Wi-Fi {noun} "
+                    f"(wpa_supplicant offline on {unavail_str}; read from config)."
+                )
+            else:
+                noun = "network" if count == 1 else "networks"
+                self.status_label.set_text(
+                    f"{count} saved Wi-Fi {noun} "
+                    f"(wpa_supplicant unavailable on {unavail_str})."
+                )
+        elif count == 0:
             self.status_label.set_text("No saved Wi-Fi networks found.")
         elif count == 1:
             self.status_label.set_text("1 saved Wi-Fi network.")
@@ -1845,7 +1897,9 @@ class SavedWiFiNetworksDialog(Gtk.Dialog):
 
     def on_forget_clicked(self, _widget):
         """Confirm and forget the selected saved Wi-Fi network(s)."""
-        selected = self._selected_rows()
+        selected = [
+            (ssid, nic) for ssid, nic, avail in self._selected_rows() if avail
+        ]
         if not selected:
             return
         if len(selected) == 1:
@@ -1878,14 +1932,18 @@ class SavedWiFiNetworksDialog(Gtk.Dialog):
         if resp != Gtk.ResponseType.YES:
             return
 
-        reconfigured = set()
-        failed = []
+        by_nic = {}
         for ssid, nic in selected:
-            if nic not in reconfigured:
+            by_nic.setdefault(nic, []).append(ssid)
+
+        failed = []
+        for nic, ssids in by_nic.items():
+            cancel_wifi_connection(nic)
+            with card_lock(nic):
                 wpa_reconfigure(nic)
-                reconfigured.add(nic)
-            if not forget_network(ssid, nic):
-                failed.append(f"{ssid} ({nic})")
+                for ssid in ssids:
+                    if not forget_network(ssid, nic):
+                        failed.append(f"{ssid} ({nic})")
 
         self.refresh_networks()
         if self.on_changed is not None:
@@ -2185,22 +2243,17 @@ class NetworkSettingsWindow(Gtk.Window):
         """Re-select a row matching `(category, subtype, id)` after refresh."""
         selection = self.tree_view.get_selection()
 
-        def _walk(tree_iter):
-            while tree_iter is not None:
-                if (
-                    self.tree_store[tree_iter][4],
-                    self.tree_store[tree_iter][6],
-                    self.tree_store[tree_iter][5],
-                ) == target_key:
-                    selection.select_iter(tree_iter)
-                    return True
-                child = self.tree_store.iter_children(tree_iter)
-                if child is not None and _walk(child):
-                    return True
-                tree_iter = self.tree_store.iter_next(tree_iter)
+        def _match(model, _path, tree_iter):
+            if (
+                model[tree_iter][4],
+                model[tree_iter][6],
+                model[tree_iter][5],
+            ) == target_key:
+                selection.select_iter(tree_iter)
+                return True
             return False
 
-        _walk(self.tree_store.get_iter_first())
+        self.tree_store.foreach(_match)
 
     def _selected_item(self):
         sel = self.tree_view.get_selection()

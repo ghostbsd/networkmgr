@@ -12,7 +12,7 @@ from NetworkMgr.trayicon import TrayIcon
 signal.signal(signal.SIGINT, signal.SIG_DFL)
 
 
-def _ensure_root():
+def _ensure_root(args):
     """Automatically elevate with sudo when invoked without root privileges.
 
     NetworkMgr manages interfaces, wpa_supplicant, dhclient, and VPN tunnels,
@@ -23,8 +23,20 @@ def _ensure_root():
         return
     script_path = shutil.which(sys.argv[0]) or os.path.realpath(__file__)
     if script_path == '/usr/local/bin/networkmgr' or sys.stdin.isatty():
+        extra_args = []
+        if args.tray_backend is None:
+            env_backend = os.environ.get('NETWORKMGR_TRAY_BACKEND', '').strip().lower()
+            if env_backend in VALID_BACKENDS:
+                extra_args.extend(['--tray-backend', env_backend])
+        if not args.dbus_session_bus:
+            bus_addr = os.environ.get('DBUS_SESSION_BUS_ADDRESS', '').strip()
+            if bus_addr.startswith('unix:'):
+                extra_args.extend(['--dbus-session-bus', bus_addr])
         try:
-            os.execvp('sudo', ['sudo', script_path] + sys.argv[1:])
+            os.execvp(
+                'sudo',
+                ['sudo', script_path] + sys.argv[1:] + extra_args,
+            )
         except OSError:
             pass
 
@@ -45,9 +57,21 @@ def main():
         default=None,
         help='tray icon backend to use (default: auto, or NETWORKMGR_TRAY_BACKEND)',
     )
+    parser.add_argument(
+        '--dbus-session-bus',
+        default=None,
+        help=argparse.SUPPRESS,
+    )
     args = parser.parse_args()
 
-    _ensure_root()
+    _ensure_root(args)
+
+    if (
+        args.dbus_session_bus
+        and args.dbus_session_bus.startswith('unix:')
+        and not os.environ.get('DBUS_SESSION_BUS_ADDRESS')
+    ):
+        os.environ['DBUS_SESSION_BUS_ADDRESS'] = args.dbus_session_bus
 
     if args.verbose:
         set_verbose(True)

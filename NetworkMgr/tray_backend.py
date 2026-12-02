@@ -18,6 +18,7 @@ variable or the ``backend`` argument (``auto``, ``appindicator``, or ``gtk``).
 import ctypes
 import ctypes.util
 import os
+import stat
 import gi
 gi.require_version('Gdk', '3.0')
 gi.require_version('Gtk', '3.0')
@@ -103,6 +104,32 @@ def load_appindicator_module():
     return None, None
 
 
+def _ensure_session_bus_env():
+    """Recover the invoking user's D-Bus session bus address under sudo.
+
+    When NetworkMgr is elevated via ``sudo`` without ``DBUS_SESSION_BUS_ADDRESS``
+    preserved, probing the invoking user's runtime directory lets both
+    ``has_status_notifier_watcher()`` and ``AppIndicator3`` reach the desktop
+    session's StatusNotifierWatcher.
+    """
+    if os.environ.get('DBUS_SESSION_BUS_ADDRESS'):
+        return
+    sudo_uid = os.environ.get('SUDO_UID', '').strip()
+    if not sudo_uid.isdigit():
+        return
+    for base in ('/var/run/user', '/run/user'):
+        bus_path = os.path.join(base, sudo_uid, 'bus')
+        try:
+            if stat.S_ISSOCK(os.stat(bus_path).st_mode):
+                os.environ['DBUS_SESSION_BUS_ADDRESS'] = f'unix:path={bus_path}'
+                log_debug(
+                    f'[Tray] Recovered session D-Bus address from {bus_path}'
+                )
+                return
+        except OSError:
+            continue
+
+
 def has_status_notifier_watcher():
     """Return True if a StatusNotifierWatcher is active on the session D-Bus.
 
@@ -112,6 +139,7 @@ def has_status_notifier_watcher():
     panels without SNI support do not, so checking this avoids selecting
     AppIndicator where it would render invisibly or lose rich GTK menus.
     """
+    _ensure_session_bus_env()
     try:
         bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         result = bus.call_sync(
@@ -319,6 +347,7 @@ def create_tray_backend(on_menu_requested, preferred=None):
         return GtkStatusIconBackend(on_menu_requested)
 
     if choice == 'appindicator' or has_status_notifier_watcher():
+        _ensure_session_bus_env()
         log_info(f'[Tray] Using {namespace} (AppIndicator) backend.')
         return AppIndicatorBackend(module, on_menu_requested=on_menu_requested)
 
