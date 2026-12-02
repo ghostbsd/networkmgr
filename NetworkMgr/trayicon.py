@@ -9,6 +9,7 @@ call it makes goes through NetworkMgr.net_api or NetworkMgr.wg_api.
 """
 
 import gettext
+import os
 import threading
 import _thread
 import gi
@@ -38,7 +39,6 @@ from NetworkMgr.net_api import (
     save_psk_network,
     update_psk_network,
     save_open_network,
-    wpa_networks,
     wpa_reconfigure,
     wpa_save_config,
     wait_for_address,
@@ -252,6 +252,8 @@ class TrayIcon:
         self.private_key_chooser = None
         self.private_key_passwd = None
         self.eap_rows = {}
+        self._pwd_dialog_state = None
+        self._eap_dialog_state = None
         if self.tray_backend.uses_attached_menu:
             self.update_tray()
 
@@ -561,7 +563,6 @@ class TrayIcon:
                     d_title.set_sensitive(False)
                     self.menu.append(d_title)
                     self.wifi_list_menu(netcard, None, False)
-                    self.forget_list_menu(netcard)
                     diswifi = Gtk.MenuItem(_("Disable Wifi %s") % wifinum)
                     diswifi.connect("activate", self.disable_wifi, netcard)
                     self.menu.append(diswifi)
@@ -580,7 +581,6 @@ class TrayIcon:
                     self.menu.append(connection_item)
                     self.menu.append(disconnect_item)
                     self.wifi_list_menu(netcard, ssid, True)
-                    self.forget_list_menu(netcard)
                     diswifi = Gtk.MenuItem(_("Disable Wifi %s") % wifinum)
                     diswifi.connect("activate", self.disable_wifi, netcard)
                     self.menu.append(diswifi)
@@ -668,58 +668,6 @@ class TrayIcon:
             self.fill_wifi_list(wiconncmenu, wifi_card, cssid, passes)
         self.menu.append(avconnmenu)
 
-    def forget_list_menu(self, wifi_card):
-        """
-        Add the "Forget Network" submenu for one wireless card.
-
-        The only way to correct a network saved with the wrong passphrase:
-        clicking it connects with the stored key, and an access point that
-        never answers never refuses, so nothing reopens the dialog.
-
-        Args:
-            wifi_card (str): the interface whose saved networks to list.
-        """
-        forget_menu = Gtk.Menu()
-        forget_item = Gtk.MenuItem(_("Forget Network"))
-        forget_item.set_submenu(forget_menu)
-        forget_menu.connect("show", self.fill_forget_list, wifi_card)
-        if self.tray_backend.uses_attached_menu:
-            self.fill_forget_list(forget_menu, wifi_card)
-        self.menu.append(forget_item)
-
-    def fill_forget_list(self, submenu, wifi_card):
-        """
-        List the saved networks, filled when the submenu is opened.
-
-        These come from the daemon rather than a scan, so a network that is
-        saved but out of range can still be forgotten.
-
-        Args:
-            submenu (Gtk.Menu): the submenu to fill.
-            wifi_card (str): the interface whose saved networks to list.
-        """
-        for child in submenu.get_children():
-            submenu.remove(child)
-        for network in wpa_networks(wifi_card):
-            entry = Gtk.MenuItem(network['ssid'])
-            entry.connect("activate", self.forget_ssid, network['ssid'],
-                          wifi_card)
-            entry.show()
-            submenu.append(entry)
-
-    def forget_ssid(self, _widget, ssid, wifi_card):
-        """
-        Remove one saved network.
-
-        Args:
-            _widget (Gtk.Widget): the menu item, unused.
-            ssid (str): the network to forget.
-            wifi_card (str): the interface it is saved on.
-        """
-        wpa_reconfigure(wifi_card)
-        forget_network(ssid, wifi_card)
-        self.update_info()
-
     def fill_wifi_list(self, submenu, wifi_card, cssid, passes):
         """
         Read the scan table and fill the Available Connections submenu.
@@ -732,10 +680,21 @@ class TrayIcon:
         """
         for child in submenu.get_children():
             submenu.remove(child)
-        for ssid, network in scan_networks(wifi_card).items():
+        networks = sorted(
+            scan_networks(wifi_card).items(),
+            key=lambda item: (-item[1].get('signal', 0), item[0].lower()),
+        )
+        added = 0
+        for ssid, network in networks:
             if passes and cssid == ssid:
                 continue
             submenu.append(self.ssid_menu_item(network, wifi_card))
+            added += 1
+        if added == 0:
+            empty_item = Gtk.MenuItem(label=_("No wireless networks found"))
+            empty_item.set_sensitive(False)
+            submenu.append(empty_item)
+        submenu.show_all()
 
     def configuration_window_open(self, _widget, interface):
         """Open the configuration window for one interface.
@@ -1195,6 +1154,18 @@ class TrayIcon:
         self.update_tray()
         return False
 
+    def _wired_icon_name(self):
+        """Return the connected Ethernet cable icon name for the active theme.
+
+        Icon themes such as Qogir (GhostBSD's default), Breeze, and Papirus map
+        ``nm-device-wired`` to a generic two-arrows icon while providing
+        ``network-wired-activated`` as a connected Ethernet cable icon.
+        """
+        theme = Gtk.IconTheme.get_default()
+        if theme is not None and theme.has_icon('network-wired-activated'):
+            return 'network-wired-activated'
+        return 'nm-device-wired'
+
     def update_tray_icon(self):
         """Set the tray icon to match the last light refresh.
 
@@ -1207,15 +1178,18 @@ class TrayIcon:
         if kind is None:
             icon_name = 'nm-no-connection'
         elif kind == 'wire':
-            icon_name = 'nm-device-wired'
-        else:
-            wifi_state = (self.traystate['signal']
-                          if self.traystate['connection'] == 'Connected'
-                          else None)
-            if wifi_state is None:
-                icon_name = 'nm-no-connection'
+            if self.traystate.get('connection') == 'Connected':
+                icon_name = self._wired_icon_name()
             else:
+                icon_name = 'nm-no-connection'
+        else:
+            if self.traystate.get('connection') == 'Connected':
+                wifi_state = self.traystate['signal']
+                if wifi_state is None:
+                    wifi_state = 50
                 icon_name = self.signal_icon_name(wifi_state, '')
+            else:
+                icon_name = 'nm-no-connection'
         self.tray_backend.set_icon(icon_name, self.traystate.get('tooltip', ''))
 
     def run(self):
@@ -1230,37 +1204,160 @@ class TrayIcon:
         self.thr.start()
         Gtk.main()
 
+    def _set_dialog_loading(self, state, loading, status_text=''):
+        """Toggle the inline spinner and input sensitivity for a credentials dialog."""
+        if not state:
+            return False
+        state['connecting'] = loading
+        for widget in state.get('inputs', ()):
+            if widget is not None:
+                widget.set_sensitive(not loading)
+        connect_btn = state.get('connect_btn')
+        if connect_btn is not None:
+            connect_btn.set_sensitive(not loading)
+        spinner = state.get('spinner')
+        status_label = state.get('status_label')
+        loading_box = state.get('loading_box')
+        if loading:
+            if status_label is not None:
+                status_label.set_text(status_text)
+            if spinner is not None:
+                spinner.start()
+            if loading_box is not None:
+                loading_box.show_all()
+        else:
+            if spinner is not None:
+                spinner.stop()
+            if loading_box is not None:
+                loading_box.hide()
+        return False
+
+    def _dismiss_dialog(self, state):
+        """Stop any spinner and close a credentials dialog cleanly."""
+        if not state:
+            return False
+        state['connecting'] = False
+        spinner = state.get('spinner')
+        if spinner is not None:
+            spinner.stop()
+        win = state.get('window')
+        if win is not None:
+            win.hide()
+            win.destroy()
+            state['window'] = None
+        if self._pwd_dialog_state is state:
+            self._pwd_dialog_state = None
+            self.window = None
+        if self._eap_dialog_state is state:
+            self._eap_dialog_state = None
+            self.eap_window = None
+        return False
+
+    def _cancel_dialog(self, state):
+        """Cancel any in-flight connection attempt owned by state and close."""
+        if state:
+            cancel_event = state.get('cancel_event')
+            if cancel_event is not None:
+                cancel_event.set()
+            self._dismiss_dialog(state)
+        return False
+
+    def _retry_in_dialog(self, state, network, card, enterprise):
+        """Reset a still-open credentials dialog for a retry, or reopen one."""
+        win = state.get('window') if state else None
+        if win is not None and win.get_visible():
+            ssid = network['ssid']
+            self._set_dialog_loading(state, False)
+            state['cancel_event'] = None
+            title_label = state.get('title_label')
+            if title_label is not None:
+                if enterprise:
+                    title_label.set_text(
+                        _("%s Enterprise Authentication Failed") % ssid
+                    )
+                else:
+                    title_label.set_text(
+                        _("Could not connect to %s. Try again.") % ssid
+                    )
+            focus_entry = state.get('focus_entry')
+            if focus_entry is not None:
+                focus_entry.select_region(0, -1)
+                focus_entry.grab_focus()
+            return False
+        self.reopen_credentials_dialog(network, card, enterprise)
+        return False
+
     def close(self, _widget):
-        """Hide the passphrase dialog.
+        """Hide/cancel the passphrase dialog.
 
         Args:
             _widget (Gtk.Widget): the Cancel button, unused.
         """
-        self.window.hide()
+        if self._pwd_dialog_state is not None:
+            self._cancel_dialog(self._pwd_dialog_state)
+        elif self.window is not None:
+            self.window.hide()
 
     def add_to_wpa_supplicant(self, _widget, network, card):
         """
         Save the typed passphrase and start connecting in the background.
 
+        Shows a loading spinner inside the dialog immediately and runs all
+        wpa_supplicant / connection operations off the GTK main thread so
+        the UI never freezes.
+
         Args:
-            _widget (Gtk.Widget): the Connect button, unused.
+            _widget (Gtk.Widget): the Connect button or password entry, unused.
             network (dict): the network's scan record.
             card (str): the interface to connect.
         """
+        state = self._pwd_dialog_state
+        if state is not None and state.get('connecting'):
+            return
         pwd = self.password.get_text()
         ssid = network['ssid']
-        self.window.hide()
-        wpa_reconfigure(card)
-        # Change the one field, do not delete and rebuild the block.
-        if ssid_is_saved(ssid, card):
-            stored = update_psk_network(ssid, pwd, card)
-        else:
-            stored = save_psk_network(ssid, network['security'], pwd,
-                                      card) is not None
-        if not stored:
-            self.connection_failed(ssid, card)
-            return
-        self.start_connection(ssid, network, card)
+        cancel_event = begin_wifi_connection(card)
+        self._active_wifi_connections.add(cancel_event)
+        if state is not None:
+            state['cancel_event'] = cancel_event
+            self._set_dialog_loading(
+                state, True, _("Connecting to %s...") % ssid
+            )
+
+        def _worker():
+            if cancel_event.is_set():
+                end_wifi_connection(card, cancel_event)
+                GLib.idle_add(self._finish_connection_ui, cancel_event)
+                return
+            wpa_reconfigure(card)
+            if cancel_event.is_set():
+                end_wifi_connection(card, cancel_event)
+                GLib.idle_add(self._finish_connection_ui, cancel_event)
+                return
+            # Change the one field, do not delete and rebuild the block.
+            if ssid_is_saved(ssid, card):
+                stored = update_psk_network(ssid, pwd, card)
+            else:
+                stored = save_psk_network(
+                    ssid, network['security'], pwd, card
+                ) is not None
+            if cancel_event.is_set():
+                end_wifi_connection(card, cancel_event)
+                GLib.idle_add(self._finish_connection_ui, cancel_event)
+                return
+            if not stored:
+                end_wifi_connection(card, cancel_event)
+                GLib.idle_add(self._finish_connection_ui, cancel_event)
+                if state is not None:
+                    GLib.idle_add(self._dismiss_dialog, state)
+                GLib.idle_add(self.connection_failed, ssid, card)
+                return
+            self.try_to_connect_to_ssid(
+                ssid, network, card, enterprise=False,
+                cancel_event=cancel_event, dialog_state=state
+            )
+
+        _thread.start_new_thread(_worker, ())
 
     def _finish_connection_ui(self, cancel_event):
         """Remove a finished Wi-Fi worker and stop the animation if none remain."""
@@ -1293,7 +1390,7 @@ class TrayIcon:
         )
 
     def try_to_connect_to_ssid(self, ssid, network, card, enterprise=False,
-                               cancel_event=None):
+                               cancel_event=None, dialog_state=None):
         """
         Connect, then report the outcome.
 
@@ -1310,6 +1407,8 @@ class TrayIcon:
             enterprise (bool): True to reopen the EAP dialog on refusal.
             cancel_event (threading.Event or None): cancellation event from
                 begin_wifi_connection().
+            dialog_state (dict or None): credentials dialog state dict to
+                update/dismiss on completion or retry.
         """
         if cancel_event is None:
             cancel_event = begin_wifi_connection(card)
@@ -1334,6 +1433,8 @@ class TrayIcon:
                             )
                             return
                         log_error(f'[WiFi] Daemon rejected selection of "{ssid}" on {card}')
+                        if dialog_state is not None:
+                            GLib.idle_add(self._dismiss_dialog, dialog_state)
                         GLib.idle_add(self.connection_failed, ssid, card)
                         return
                     selected = True
@@ -1365,13 +1466,23 @@ class TrayIcon:
                         self.connect_attempts += 1
                         log_warning(f'[WiFi] Connection attempt {self.connect_attempts}/{MAX_ATTEMPTS} to "{ssid}" timed out or failed')
                         if network is not None and self.connect_attempts < MAX_ATTEMPTS:
-                            GLib.idle_add(self.reopen_credentials_dialog, network, card,
-                                          enterprise)
+                            if dialog_state is not None:
+                                GLib.idle_add(
+                                    self._retry_in_dialog, dialog_state,
+                                    network, card, enterprise
+                                )
+                            else:
+                                GLib.idle_add(
+                                    self.reopen_credentials_dialog,
+                                    network, card, enterprise
+                                )
                         else:
                             # Out of tries, or an open network with nothing to
                             # retype. Either way the block does not work, so it goes.
                             log_error(f'[WiFi] Max attempts exceeded; forgetting network "{ssid}" on {card}')
                             forget_network(ssid, card)
+                            if dialog_state is not None:
+                                GLib.idle_add(self._dismiss_dialog, dialog_state)
                             GLib.idle_add(self.connection_failed, ssid, card, True)
                 finally:
                     # select_network disabled the others; leaving them disabled
@@ -1382,7 +1493,13 @@ class TrayIcon:
             if restored and not cancel_event.is_set():
                 wait_for_address(card, timeout=5, cancel_event=cancel_event)
                 if not cancel_event.is_set():
+                    if dialog_state is not None:
+                        GLib.idle_add(self._dismiss_dialog, dialog_state)
                     GLib.idle_add(show_connection_notification, ssid, True)
+            elif dialog_state is not None and not cancel_event.is_set() and selected:
+                # Associated, even if restore_wifi_network returned False: close dialog.
+                if dialog_state.get('connecting'):
+                    GLib.idle_add(self._dismiss_dialog, dialog_state)
         finally:
             end_wifi_connection(card, cancel_event)
             # Refresh before the animation ends: stop_icon_animation draws
@@ -1424,6 +1541,11 @@ class TrayIcon:
                 "%(card)s did not associate with %(ssid)s before timing out."
                 "\n\nA weak signal is the usual cause."
             ) % {'card': card, 'ssid': ssid}
+        elif os.geteuid() != 0:
+            detail = _(
+                "NetworkMgr needs root privileges to connect on %s.\n\n"
+                "Please run it with: sudo networkmgr"
+            ) % card
         else:
             detail = _("wpa_supplicant did not accept the request on %s.") % card
         dialog = Gtk.MessageDialog(
@@ -1457,11 +1579,14 @@ class TrayIcon:
         Returns:
             str: 'Done', kept because the caller has always ignored it.
         """
+        if self._pwd_dialog_state is not None:
+            self._cancel_dialog(self._pwd_dialog_state)
         ssid = network['ssid']
         self.window = Gtk.Window()
         self.window.set_title(_("Wi-Fi Network Authentication Required"))
         self.window.set_border_width(0)
-        self.window.set_size_request(500, 200)
+        self.window.set_size_request(500, 210)
+        self.window.set_position(Gtk.WindowPosition.CENTER)
         box1 = Gtk.VBox(False, 0)
         self.window.add(box1)
         box1.show()
@@ -1479,6 +1604,10 @@ class TrayIcon:
         pwd_label = Gtk.Label(_("Password:"))
         self.password = Gtk.Entry()
         self.password.set_visibility(False)
+        self.password.set_activates_default(True)
+        self.password.connect(
+            "activate", self.add_to_wpa_supplicant, network, card
+        )
         check = Gtk.CheckButton(_("Show password"))
         check.connect("toggled", self.toggle_password_visibility)
         table = Gtk.Table(1, 2, True)
@@ -1487,21 +1616,61 @@ class TrayIcon:
         table.attach(self.password, 2, 4, 2, 3)
         table.attach(check, 2, 4, 3, 4)
         box2.pack_start(table, False, False, 0)
-        box2 = Gtk.HBox(False, 10)
-        box2.set_border_width(5)
-        box1.pack_start(box2, False, True, 0)
-        box2.show()
+
+        # Inline loading indicator shown while connecting
+        loading_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        loading_box.set_halign(Gtk.Align.CENTER)
+        spinner = Gtk.Spinner()
+        status_label = Gtk.Label(label="")
+        loading_box.pack_start(spinner, False, False, 0)
+        loading_box.pack_start(status_label, False, False, 0)
+        box2.pack_start(loading_box, False, False, 4)
+
+        btn_box = Gtk.HBox(False, 10)
+        btn_box.set_border_width(5)
+        box1.pack_start(btn_box, False, True, 0)
+        btn_box.show()
         # Add create_scheme button
         cancel = Gtk.Button(stock=Gtk.STOCK_CANCEL)
         cancel.connect("clicked", self.close)
         connect = Gtk.Button(stock=Gtk.STOCK_CONNECT)
+        connect.set_can_default(True)
         connect.connect("clicked", self.add_to_wpa_supplicant, network, card)
-        table = Gtk.Table(1, 2, True)
-        table.set_col_spacings(10)
-        table.attach(connect, 4, 5, 0, 1)
-        table.attach(cancel, 3, 4, 0, 1)
-        box2.pack_end(table, True, True, 5)
+        btn_table = Gtk.Table(1, 2, True)
+        btn_table.set_col_spacings(10)
+        btn_table.attach(connect, 4, 5, 0, 1)
+        btn_table.attach(cancel, 3, 4, 0, 1)
+        btn_box.pack_end(btn_table, True, True, 5)
+
+        state = {
+            'window': self.window,
+            'title_label': label,
+            'inputs': [self.password, check],
+            'focus_entry': self.password,
+            'connect_btn': connect,
+            'cancel_btn': cancel,
+            'spinner': spinner,
+            'status_label': status_label,
+            'loading_box': loading_box,
+            'connecting': False,
+            'cancel_event': None,
+        }
+        self._pwd_dialog_state = state
+
+        def _on_key_press(_win, event):
+            if event.keyval == Gdk.KEY_Escape:
+                self._cancel_dialog(state)
+                return True
+            return False
+
+        self.window.connect("key-press-event", _on_key_press)
+        self.window.connect(
+            "delete-event", lambda _w, _e: (self._cancel_dialog(state), True)[1]
+        )
+        self.window.set_default(connect)
         self.window.show_all()
+        loading_box.hide()
+        self.password.grab_focus()
         return 'Done'
 
     def add_enterprise_to_wpa_supplicant(self, _widget, network, card):
@@ -1509,10 +1678,13 @@ class TrayIcon:
         Collect the EAP form, save it, and start connecting in the background.
 
         Args:
-            _widget (Gtk.Widget): the Connect button, unused.
+            _widget (Gtk.Widget): the Connect button or text entry, unused.
             network (dict): the network's scan record.
             card (str): the interface to connect.
         """
+        state = self._eap_dialog_state
+        if state is not None and state.get('connecting'):
+            return
         eap_config = {
             'eap_method': self.eap_method_combo.get_active_text(),
             'identity': self.identity_entry.get_text(),
@@ -1540,12 +1712,42 @@ class TrayIcon:
             if self.private_key_passwd is not None:
                 eap_config['private_key_passwd'] = self.private_key_passwd.get_text()
 
-        self.eap_window.hide()
-        wpa_reconfigure(card)
-        if save_eap_network(network['ssid'], eap_config, card) is None:
-            self.connection_failed(network['ssid'], card)
-            return
-        self.start_connection(network['ssid'], network, card, enterprise=True)
+        ssid = network['ssid']
+        cancel_event = begin_wifi_connection(card)
+        self._active_wifi_connections.add(cancel_event)
+        if state is not None:
+            state['cancel_event'] = cancel_event
+            self._set_dialog_loading(
+                state, True, _("Connecting to %s...") % ssid
+            )
+
+        def _worker():
+            if cancel_event.is_set():
+                end_wifi_connection(card, cancel_event)
+                GLib.idle_add(self._finish_connection_ui, cancel_event)
+                return
+            wpa_reconfigure(card)
+            if cancel_event.is_set():
+                end_wifi_connection(card, cancel_event)
+                GLib.idle_add(self._finish_connection_ui, cancel_event)
+                return
+            if save_eap_network(ssid, eap_config, card) is None:
+                end_wifi_connection(card, cancel_event)
+                GLib.idle_add(self._finish_connection_ui, cancel_event)
+                if state is not None:
+                    GLib.idle_add(self._dismiss_dialog, state)
+                GLib.idle_add(self.connection_failed, ssid, card)
+                return
+            if cancel_event.is_set():
+                end_wifi_connection(card, cancel_event)
+                GLib.idle_add(self._finish_connection_ui, cancel_event)
+                return
+            self.try_to_connect_to_ssid(
+                ssid, network, card, enterprise=True,
+                cancel_event=cancel_event, dialog_state=state
+            )
+
+        _thread.start_new_thread(_worker, ())
 
     def on_eap_method_changed(self, combo):
         """Show only the fields the chosen EAP method uses.
@@ -1570,12 +1772,15 @@ class TrayIcon:
                 widget.set_visible(visible)
 
     def close_eap_window(self, _widget):
-        """Hide the enterprise credentials dialog.
+        """Hide/cancel the enterprise credentials dialog.
 
         Args:
             _widget (Gtk.Widget): the Cancel button, unused.
         """
-        self.eap_window.hide()
+        if self._eap_dialog_state is not None:
+            self._cancel_dialog(self._eap_dialog_state)
+        elif self.eap_window is not None:
+            self.eap_window.hide()
 
     def on_eap_password_check(self, widget):
         """Show or hide the typed EAP password.
@@ -1597,12 +1802,15 @@ class TrayIcon:
         Returns:
             str: 'Done', kept because the caller has always ignored it.
         """
+        if self._eap_dialog_state is not None:
+            self._cancel_dialog(self._eap_dialog_state)
         ssid = network['ssid']
         self.eap_rows = {}
         self.eap_window = Gtk.Window()
         self.eap_window.set_title(_("Enterprise Wi-Fi Authentication"))
         self.eap_window.set_border_width(10)
-        self.eap_window.set_size_request(550, 450)
+        self.eap_window.set_size_request(550, 470)
+        self.eap_window.set_position(Gtk.WindowPosition.CENTER)
 
         main_box = Gtk.VBox(spacing=10)
         self.eap_window.add(main_box)
@@ -1658,6 +1866,10 @@ class TrayIcon:
         grid.attach(identity_label, 0, row, 1, 1)
         self.identity_entry = Gtk.Entry()
         self.identity_entry.set_hexpand(True)
+        self.identity_entry.set_activates_default(True)
+        self.identity_entry.connect(
+            "activate", self.add_enterprise_to_wpa_supplicant, network, card
+        )
         grid.attach(self.identity_entry, 1, row, 2, 1)
         row += 1
 
@@ -1667,6 +1879,10 @@ class TrayIcon:
         grid.attach(anon_label, 0, row, 1, 1)
         self.anon_identity_entry = Gtk.Entry()
         self.anon_identity_entry.set_placeholder_text(_("Optional - for privacy"))
+        self.anon_identity_entry.set_activates_default(True)
+        self.anon_identity_entry.connect(
+            "activate", self.add_enterprise_to_wpa_supplicant, network, card
+        )
         grid.attach(self.anon_identity_entry, 1, row, 2, 1)
         row += 1
 
@@ -1679,6 +1895,10 @@ class TrayIcon:
         self.eap_password = Gtk.Entry()
         self.eap_password.set_visibility(False)
         self.eap_password.set_hexpand(True)
+        self.eap_password.set_activates_default(True)
+        self.eap_password.connect(
+            "activate", self.add_enterprise_to_wpa_supplicant, network, card
+        )
         pwd_hbox.pack_start(self.eap_password, True, True, 0)
         show_pwd_check = Gtk.CheckButton(_("Show"))
         show_pwd_check.connect("toggled", self.on_eap_password_check)
@@ -1754,11 +1974,24 @@ class TrayIcon:
         grid.attach(key_pwd_label, 0, row, 1, 1)
         self.private_key_passwd = Gtk.Entry()
         self.private_key_passwd.set_visibility(False)
+        self.private_key_passwd.set_activates_default(True)
+        self.private_key_passwd.connect(
+            "activate", self.add_enterprise_to_wpa_supplicant, network, card
+        )
         private_key_passwd_box.pack_start(self.private_key_passwd, True, True, 0)
         grid.attach(private_key_passwd_box, 1, row, 2, 1)
         self.eap_rows['private_key_passwd'] = (key_pwd_label,
                                                private_key_passwd_box)
         row += 1
+
+        # Inline loading indicator shown while connecting
+        loading_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        loading_box.set_halign(Gtk.Align.CENTER)
+        spinner = Gtk.Spinner()
+        status_label = Gtk.Label(label="")
+        loading_box.pack_start(spinner, False, False, 0)
+        loading_box.pack_start(status_label, False, False, 0)
+        main_box.pack_start(loading_box, False, False, 2)
 
         # Buttons
         button_box = Gtk.HBox(spacing=10)
@@ -1770,10 +2003,50 @@ class TrayIcon:
         button_box.pack_start(cancel_btn, False, False, 0)
 
         connect_btn = Gtk.Button(stock=Gtk.STOCK_CONNECT)
+        connect_btn.set_can_default(True)
         connect_btn.connect("clicked", self.add_enterprise_to_wpa_supplicant, network, card)
         button_box.pack_start(connect_btn, False, False, 0)
 
+        state = {
+            'window': self.eap_window,
+            'title_label': title_label,
+            'inputs': [
+                self.eap_method_combo,
+                self.phase2_combo,
+                self.identity_entry,
+                self.anon_identity_entry,
+                self.eap_password,
+                show_pwd_check,
+                self.ca_cert_chooser,
+                self.client_cert_chooser,
+                self.private_key_chooser,
+                self.private_key_passwd,
+            ],
+            'focus_entry': self.identity_entry,
+            'connect_btn': connect_btn,
+            'cancel_btn': cancel_btn,
+            'spinner': spinner,
+            'status_label': status_label,
+            'loading_box': loading_box,
+            'connecting': False,
+            'cancel_event': None,
+        }
+        self._eap_dialog_state = state
+
+        def _on_key_press(_win, event):
+            if event.keyval == Gdk.KEY_Escape:
+                self._cancel_dialog(state)
+                return True
+            return False
+
+        self.eap_window.connect("key-press-event", _on_key_press)
+        self.eap_window.connect(
+            "delete-event", lambda _w, _e: (self._cancel_dialog(state), True)[1]
+        )
+        self.eap_window.set_default(connect_btn)
         self.eap_window.show_all()
+        loading_box.hide()
         # Trigger visibility update
         self.on_eap_method_changed(self.eap_method_combo)
+        self.identity_entry.grab_focus()
         return 'Done'

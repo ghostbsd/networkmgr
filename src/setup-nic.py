@@ -110,9 +110,10 @@ RC_CONF_CONTENT = file_content(rc_conf_paths)
 NOT_NICS_REGEX = r"(enc|lo|fwe|fwip|tap|plip|pfsync|pflog|ipfw|tun|sl|faith|" \
     r"ppp|bridge|wg|wlan)[0-9]+|vm-[a-z]+"
 
-# WIFI_DRIVER_REGEX is taken from devd.conf wifi-driver-regex
-WIFI_DRIVER_REGEX = "(ath|ath[0-9]+k|bwi|bwn|ipw|iwlwifi|iwi|iwm|iwn|malo|mwl|mt79|otus|" \
-    "ral|rsu|rtw|rtwn|rum|run|uath|upgt|ural|urtw|wpi|wtap|zyd)[0-9]+"
+# WIFI_DRIVER_REGEX is taken from devd.conf wifi-driver-regex (plus sub-driver
+# names such as rtwn_92ee0, rtw88, rtw89, mtw).
+WIFI_DRIVER_REGEX = "(ath|ath[0-9]+k|bwi|bwn|ipw|iwlwifi|iwi|iwm|iwn|malo|mwl|mt79|mtw|otus|" \
+    "ral|rsu|rtw|rtw88|rtw89|rtwn|rtwn_[a-z0-9]+|rum|run|uath|upgt|ural|urtw|wpi|wtap|zyd)[0-9]+"
 
 if re.search(NOT_NICS_REGEX, nic) or _is_unmanaged(nic):
     sys.exit(0)

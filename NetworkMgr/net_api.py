@@ -1616,12 +1616,142 @@ def wpa_networks(wifi_card):
     return networks
 
 
+_WPA_SUPPLICANT_CONF = '/etc/wpa_supplicant.conf'
+_WPA_SUPPLICANT_TEMPLATE = '/usr/local/share/networkmgr/wpa_supplicant.conf'
+_DEFAULT_WPA_GLOBALS = (
+    'ctrl_interface=/var/run/wpa_supplicant',
+    'ctrl_interface_group=operator',
+    'update_config=1',
+    'pmf=1',
+    'autoscan=exponential:3:300',
+)
+
+
+def _ensure_wpa_supplicant_conf():
+    """Ensure /etc/wpa_supplicant.conf exists with the required globals."""
+    template_lines = list(_DEFAULT_WPA_GLOBALS)
+    if os.path.isfile(_WPA_SUPPLICANT_TEMPLATE):
+        try:
+            with open(_WPA_SUPPLICANT_TEMPLATE, 'r', encoding='utf-8') as fh:
+                parsed = [
+                    line.strip()
+                    for line in fh
+                    if line.strip() and not line.strip().startswith('#') and '=' in line
+                ]
+                if parsed:
+                    template_lines = parsed
+        except OSError:
+            pass
+
+    if not os.path.exists(_WPA_SUPPLICANT_CONF):
+        try:
+            with open(_WPA_SUPPLICANT_CONF, 'w', encoding='utf-8') as fh:
+                fh.write('\n'.join(template_lines) + '\n')
+            os.chmod(_WPA_SUPPLICANT_CONF, 0o600)
+            return True
+        except OSError as exc:
+            log_error(f'[WiFi] Could not create {_WPA_SUPPLICANT_CONF}: {exc}')
+            return False
+
+    try:
+        with open(_WPA_SUPPLICANT_CONF, 'r', encoding='utf-8', errors='replace') as fh:
+            current = fh.read()
+        present = set()
+        for line in current.splitlines():
+            stripped = line.strip()
+            if stripped and not stripped.startswith('#') and '=' in stripped:
+                present.add(stripped.split('=', 1)[0].strip())
+        missing = [
+            line for line in template_lines
+            if line.split('=', 1)[0].strip() not in present
+        ]
+        if missing:
+            with open(_WPA_SUPPLICANT_CONF, 'w', encoding='utf-8') as fh:
+                fh.write('\n'.join(missing) + '\n' + current)
+            os.chmod(_WPA_SUPPLICANT_CONF, 0o600)
+        return True
+    except OSError as exc:
+        log_error(f'[WiFi] Could not update {_WPA_SUPPLICANT_CONF}: {exc}')
+        return False
+
+
+_WPA_AUTOSTART_ATTEMPTED = set()
+
+
+def ensure_wpa_supplicant(wifi_card):
+    """Ensure wpa_supplicant is running and answering on wifi_card.
+
+    When a wireless driver did not get initialized by devd/setup-nic.py (for
+    instance because /etc/wpa_supplicant.conf was missing), this creates the
+    configuration with the required control-socket globals and starts
+    ``wpa_supplicant`` for ``wifi_card``.
+
+    Args:
+        wifi_card (str): wireless interface name.
+
+    Returns:
+        bool: True when wpa_supplicant is running (or was started).
+    """
+    wifi_card = validate.interface(wifi_card)
+    if wpa_cli(wifi_card, 'ping') is not None:
+        return True
+    if os.geteuid() != 0:
+        log_error(
+            f'[WiFi] Cannot start wpa_supplicant on {wifi_card}: '
+            'NetworkMgr must run as root (sudo networkmgr)'
+        )
+        return False
+    if not _ensure_wpa_supplicant_conf():
+        return False
+    try:
+        os.makedirs('/var/run/wpa_supplicant', mode=0o755, exist_ok=True)
+    except OSError as exc:
+        log_error(f'[WiFi] Could not create /var/run/wpa_supplicant: {exc}')
+        return False
+    if _is_disabled(_ifconfig(wifi_card)):
+        _run('ifconfig', wifi_card, 'up')
+
+    log_info(f'[WiFi] Starting wpa_supplicant on {wifi_card}')
+    service_bin = '/usr/sbin/service' if os.path.exists('/usr/sbin/service') else 'service'
+    res = _run(service_bin, 'wpa_supplicant', 'onestart', wifi_card)
+    if res.returncode != 0:
+        log_error(
+            f'[WiFi] service wpa_supplicant onestart {wifi_card} '
+            f'failed (rc={res.returncode}): {res.stderr.strip() or res.stdout.strip()}'
+        )
+        wpa_bin = (
+            '/usr/sbin/wpa_supplicant'
+            if os.path.exists('/usr/sbin/wpa_supplicant')
+            else 'wpa_supplicant'
+        )
+        pidfile = f'/var/run/wpa_supplicant/{wifi_card}.pid'
+        fallback = _run(
+            wpa_bin, '-B', '-i', wifi_card,
+            '-c', _WPA_SUPPLICANT_CONF, '-D', 'bsd', '-P', pidfile
+        )
+        if fallback.returncode != 0:
+            log_error(
+                f'[WiFi] Direct wpa_supplicant start on {wifi_card} '
+                f'failed (rc={fallback.returncode}): '
+                f'{fallback.stderr.strip() or fallback.stdout.strip()}'
+            )
+            return False
+
+    deadline = monotonic() + 2.0
+    while monotonic() < deadline:
+        if wpa_cli(wifi_card, 'ping') is not None:
+            return True
+        sleep(0.2)
+    return wpa_cli(wifi_card, 'ping') is not None
+
+
 def wait_for_daemon(wifi_card, timeout=5, cancel_event=None):
     """
     Wait for wpa_supplicant's control socket to start answering.
 
-    The socket may not exist yet at boot or after a hot plug. This waits;
-    it never restarts anything.
+    If the daemon is not answering yet and NetworkMgr has root privileges,
+    attempts once to ensure ``/etc/wpa_supplicant.conf`` exists and start
+    ``wpa_supplicant`` on ``wifi_card``.
 
     Args:
         wifi_card (str): wireless interface name.
@@ -1633,6 +1763,11 @@ def wait_for_daemon(wifi_card, timeout=5, cancel_event=None):
         bool: True as soon as the daemon answers, False if it never does or
             the wait was cancelled.
     """
+    if cancel_event is not None and cancel_event.is_set():
+        return False
+    if wpa_cli(wifi_card, 'ping') is not None:
+        return True
+    ensure_wpa_supplicant(wifi_card)
     deadline = monotonic() + timeout
     while True:
         if cancel_event is not None and cancel_event.is_set():
@@ -1845,16 +1980,22 @@ def _save_network(wifi_card, fields):
             half-built network is removed rather than left behind.
     """
     if not wait_for_daemon(wifi_card):
+        log_error(f'[WiFi] wpa_supplicant daemon did not answer on {wifi_card}')
         return None
     answer = wpa_cli(wifi_card, 'add_network')
     if answer is None:
+        log_error(f'[WiFi] wpa_cli add_network failed on {wifi_card}')
         return None
     network_id = answer.strip().splitlines()[-1].strip()
     for name, value in fields:
         if wpa_cli(wifi_card, 'set_network', network_id, name, value) is None:
+            log_error(
+                f'[WiFi] wpa_cli set_network {network_id} {name} failed on {wifi_card}'
+            )
             wpa_cli(wifi_card, 'remove_network', network_id)
             return None
     if wpa_cli(wifi_card, 'enable_network', network_id) is None:
+        log_error(f'[WiFi] wpa_cli enable_network {network_id} failed on {wifi_card}')
         wpa_cli(wifi_card, 'remove_network', network_id)
         return None
     return network_id
@@ -2169,6 +2310,9 @@ def request_scan(wifi_card):
 
     Unlike `ifconfig scan` this works as an unprivileged user. It is also the
     only way to force a refresh: reading scan results never triggers one.
+    If ``wpa_supplicant`` is not running yet on an enabled wireless card and
+    NetworkMgr has root privileges, attempts once to start it so both scanning
+    and subsequent connection requests succeed.
 
     Args:
         wifi_card (str): wireless interface name.
@@ -2176,7 +2320,17 @@ def request_scan(wifi_card):
     Returns:
         bool: True when the daemon accepted the request.
     """
-    return wpa_cli(wifi_card, 'scan') is not None
+    if wpa_cli(wifi_card, 'scan') is not None:
+        return True
+    if (
+        os.geteuid() == 0
+        and wifi_card not in _WPA_AUTOSTART_ATTEMPTED
+        and not _is_disabled(_ifconfig(wifi_card))
+    ):
+        _WPA_AUTOSTART_ATTEMPTED.add(wifi_card)
+        if ensure_wpa_supplicant(wifi_card):
+            return wpa_cli(wifi_card, 'scan') is not None
+    return False
 
 
 def request_scan_all():
@@ -2190,13 +2344,100 @@ def request_scan_all():
             request_scan(card)
 
 
+_IFCONFIG_SCAN_RE = re.compile(
+    r'\b([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})\s+'
+    r'(\d+)\s+\S+\s+(-?\d+):(-?\d+)\s+\d+\s+(\S+)\s*(.*)'
+)
+
+
+def _channel_to_frequency(channel):
+    """Convert an 802.11 channel number to its center frequency in MHz."""
+    if 1 <= channel <= 13:
+        return 2407 + channel * 5
+    if channel == 14:
+        return 2484
+    if 32 <= channel <= 196:
+        return 5000 + channel * 5
+    return 0
+
+
+def _security_from_ifconfig_ies(caps, ies):
+    """Infer the security type from `ifconfig -v <card> list scan` CAPS and IEs."""
+    rsn_match = re.search(r'\bRSN<([^>]*)>', ies)
+    if rsn_match:
+        rsn = rsn_match.group(1).upper()
+        if 'PSK' in rsn:
+            return 'WPA2-PSK'
+        if 'SAE' in rsn:
+            return 'WPA3-SAE'
+        if '8021X' in rsn or 'EAP' in rsn:
+            return 'WPA2-EAP'
+        return 'WPA2-PSK'
+
+    wpa_match = re.search(r'\bWPA<([^>]*)>', ies)
+    if wpa_match:
+        wpa = wpa_match.group(1).upper()
+        if 'PSK' in wpa:
+            return 'WPA-PSK'
+        if '8021X' in wpa or 'EAP' in wpa:
+            return 'WPA-EAP'
+        return 'WPA-PSK'
+
+    if 'P' in caps:
+        return 'WEP'
+    return 'OPEN'
+
+
+def _scan_networks_ifconfig(wifi_card):
+    """Fallback scan reader using `ifconfig -v <wifi_card> list scan`.
+
+    Works even when ``wpa_supplicant`` is not running on ``wifi_card`` or its
+    control socket is unavailable.
+    """
+    wifi_card = validate.interface(wifi_card)
+    res = _run('ifconfig', '-v', wifi_card, 'list', 'scan')
+    if res.returncode != 0 or not res.stdout:
+        return {}
+    networks = {}
+    for line in res.stdout.splitlines()[1:]:
+        match = _IFCONFIG_SCAN_RE.search(line)
+        if match is None:
+            continue
+        bssid, chan_s, level_s, noise_s, caps, ies = match.groups()
+        ssid = line[:match.start()].strip()
+        if not ssid or ssid.endswith('...'):
+            ssid_match = re.search(r'\bSSID<([^>]*)>', ies)
+            if ssid_match and len(ssid_match.group(1)) > len(ssid):
+                ssid = ssid_match.group(1)
+        if not ssid:
+            continue
+        level = int(level_s)
+        noise = int(noise_s)
+        signal = bar_percent(level, noise)
+        if ssid in networks and networks[ssid]['signal'] >= signal:
+            continue
+        security = _security_from_ifconfig_ies(caps, ies)
+        networks[ssid] = {
+            'ssid': ssid,
+            'bssid': bssid,
+            'frequency': _channel_to_frequency(int(chan_s)),
+            'level': level,
+            'noise': noise,
+            'signal': signal,
+            'flags': caps,
+            'security': security,
+            'enterprise': security.endswith('-EAP'),
+        }
+    return networks
+
+
 def scan_networks(wifi_card):
     """
     List the access points in range.
 
-    Reads the BSS table only. It expires entries after bss_expiration_age
-    (180s) and autoscan refills it only while disconnected, so something
-    has to call request_scan_all() for this to stay current.
+    Reads the wpa_supplicant BSS table first. If wpa_supplicant is not running
+    or has no cached results yet, falls back to ``ifconfig -v <card> list scan``
+    so available wireless networks are still shown.
 
     Args:
         wifi_card (str): wireless interface name.
@@ -2207,35 +2448,36 @@ def scan_networks(wifi_card):
             Strongest access point wins; hidden networks are left out.
     """
     out = wpa_cli(wifi_card, 'scan_results')
-    if out is None:
-        return {}
-    noise = _noise_floor(wifi_card)
     networks = {}
-    # bssid / frequency / signal level / flags / ssid, after a header line
-    for line in out.splitlines()[1:]:
-        fields = line.split('\t')
-        if len(fields) < 5:
-            continue
-        ssid = _printf_decode(fields[4])
-        if not ssid:
-            continue
-        level = int(fields[2])
-        signal = bar_percent(level, noise)
-        if ssid in networks and networks[ssid]['signal'] >= signal:
-            continue
-        flags = fields[3]
-        security = security_from_flags(flags)
-        networks[ssid] = {
-            'ssid': ssid,
-            'bssid': fields[0],
-            'frequency': int(fields[1]),
-            'level': level,
-            'noise': noise,
-            'signal': signal,
-            'flags': flags,
-            'security': security,
-            'enterprise': security.endswith('-EAP'),
-        }
+    if out is not None:
+        noise = _noise_floor(wifi_card)
+        # bssid / frequency / signal level / flags / ssid, after a header line
+        for line in out.splitlines()[1:]:
+            fields = line.split('\t')
+            if len(fields) < 5:
+                continue
+            ssid = _printf_decode(fields[4])
+            if not ssid:
+                continue
+            level = int(fields[2])
+            signal = bar_percent(level, noise)
+            if ssid in networks and networks[ssid]['signal'] >= signal:
+                continue
+            flags = fields[3]
+            security = security_from_flags(flags)
+            networks[ssid] = {
+                'ssid': ssid,
+                'bssid': fields[0],
+                'frequency': int(fields[1]),
+                'level': level,
+                'noise': noise,
+                'signal': signal,
+                'flags': flags,
+                'security': security,
+                'enterprise': security.endswith('-EAP'),
+            }
+    if not networks:
+        return _scan_networks_ifconfig(wifi_card)
     return networks
 
 

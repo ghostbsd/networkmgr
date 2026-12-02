@@ -1,6 +1,8 @@
 #!/usr/bin/env python
 
 import argparse
+import os
+import shutil
 import signal
 import sys
 from NetworkMgr.logger import set_verbose, log_info
@@ -8,6 +10,23 @@ from NetworkMgr.tray_backend import VALID_BACKENDS
 from NetworkMgr.trayicon import TrayIcon
 
 signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
+def _ensure_root():
+    """Automatically elevate with sudo when invoked without root privileges.
+
+    NetworkMgr manages interfaces, wpa_supplicant, dhclient, and VPN tunnels,
+    which require root privileges on FreeBSD / GhostBSD. The installed sudoers
+    fragment allows operator users to run /usr/local/bin/networkmgr via sudo.
+    """
+    if os.geteuid() == 0:
+        return
+    script_path = shutil.which(sys.argv[0]) or os.path.realpath(__file__)
+    if script_path == '/usr/local/bin/networkmgr' or sys.stdin.isatty():
+        try:
+            os.execvp('sudo', ['sudo', script_path] + sys.argv[1:])
+        except OSError:
+            pass
 
 
 def main():
@@ -27,6 +46,8 @@ def main():
         help='tray icon backend to use (default: auto, or NETWORKMGR_TRAY_BACKEND)',
     )
     args = parser.parse_args()
+
+    _ensure_root()
 
     if args.verbose:
         set_verbose(True)

@@ -15,14 +15,74 @@ The backend can be overridden via the ``NETWORKMGR_TRAY_BACKEND`` environment
 variable or the ``backend`` argument (``auto``, ``appindicator``, or ``gtk``).
 """
 
+import ctypes
+import ctypes.util
 import os
 import gi
+gi.require_version('Gdk', '3.0')
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gio, GLib, Gtk
+from gi.repository import Gdk, Gio, GLib, GObject, Gtk
 from NetworkMgr.logger import log_debug, log_info, log_warning
 
 VALID_BACKENDS = ('auto', 'appindicator', 'gtk')
 _SNI_WATCHER_BUS_NAME = 'org.kde.StatusNotifierWatcher'
+
+
+def _is_kde_desktop():
+    """Return True when running inside a KDE Plasma session.
+
+    KDE Plasma on X11 runs ``xembedsniproxy`` which owns ``_NET_SYSTEM_TRAY_S0``
+    solely to proxy legacy XEmbed icons into SNI, so AppIndicator is preferred
+    there over ``Gtk.StatusIcon``.
+    """
+    desktops = os.environ.get('XDG_CURRENT_DESKTOP', '').upper().split(':')
+    return 'KDE' in desktops
+
+
+def has_xembed_tray():
+    """Return True if an X11 XEmbed system tray manager is currently active.
+
+    Checks whether the default GDK display is an X11 display and whether a
+    window currently owns the ``_NET_SYSTEM_TRAY_S<screen>`` selection.
+    Desktops such as MATE, XFCE (with systray), Openbox, and i3 own this
+    selection natively and support ``Gtk.StatusIcon`` with full GTK menus
+    and left/right click handling; Wayland compositors, GNOME, and
+    Enlightenment E20+ do not.
+    """
+    try:
+        display = Gdk.Display.get_default()
+        if display is None or 'X11' not in type(display).__name__:
+            return False
+        lib_name = ctypes.util.find_library('X11') or 'libX11.so.6'
+        x11 = ctypes.CDLL(lib_name)
+        x11.XOpenDisplay.restype = ctypes.c_void_p
+        x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        x11.XDefaultScreen.restype = ctypes.c_int
+        x11.XDefaultScreen.argtypes = [ctypes.c_void_p]
+        x11.XInternAtom.restype = ctypes.c_ulong
+        x11.XInternAtom.argtypes = [
+            ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int
+        ]
+        x11.XGetSelectionOwner.restype = ctypes.c_ulong
+        x11.XGetSelectionOwner.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        x11.XCloseDisplay.restype = ctypes.c_int
+        x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+
+        dpy = x11.XOpenDisplay(None)
+        if not dpy:
+            return False
+        try:
+            screen = x11.XDefaultScreen(dpy)
+            atom_name = f'_NET_SYSTEM_TRAY_S{screen}'.encode('ascii')
+            atom = x11.XInternAtom(dpy, atom_name, 0)
+            if not atom:
+                return False
+            return bool(x11.XGetSelectionOwner(dpy, atom))
+        finally:
+            x11.XCloseDisplay(dpy)
+    except Exception as exc:
+        log_debug(f'[Tray] Could not query X11 XEmbed system tray: {exc}')
+        return False
 
 
 def load_appindicator_module():
@@ -132,25 +192,56 @@ class AppIndicatorBackend:
     supports_custom_menu_widgets = False
     uses_attached_menu = True
 
-    def __init__(self, appindicator_module, app_id='networkmgr',
-                 initial_icon='nm-no-connection'):
+    def __init__(self, appindicator_module, on_menu_requested=None,
+                 app_id='networkmgr', initial_icon='nm-no-connection'):
         """Create and activate an AppIndicator instance.
 
         Args:
             appindicator_module: Imported ``AyatanaAppIndicator3`` or
                 ``AppIndicator3`` GI repository module.
+            on_menu_requested (callable or None): zero-argument callable
+                returning a ``Gtk.Menu``, invoked on left-click when the
+                SNI host calls ``StatusNotifierItem.Activate(x, y)``.
             app_id (str): Unique indicator identifier.
             initial_icon (str): Theme icon name shown until the first refresh.
         """
         self._module = appindicator_module
+        self._on_menu_requested = on_menu_requested
         self._tooltip = ''
         self._icon_name = initial_icon
+        self._attached_menu = None
+        self._popup_menu = None
         self.indicator = appindicator_module.Indicator.new(
             app_id,
             initial_icon,
             appindicator_module.IndicatorCategory.SYSTEM_SERVICES,
         )
         self.indicator.set_status(appindicator_module.IndicatorStatus.ACTIVE)
+        # libayatana-appindicator does not export ItemIsMenu=True, so SNI
+        # hosts (e.g. MATE notification-area-applet, KDE, XFCE) send
+        # Activate(x, y) on left-click. Connecting to 'activate' lets
+        # left-click open the menu directly in addition to right-click.
+        if (
+            self._on_menu_requested is not None
+            and GObject.signal_lookup('activate', type(self.indicator)) != 0
+        ):
+            self.indicator.connect('activate', self._on_activate)
+
+    def _on_activate(self, _indicator, x, y):
+        """Pop up the tray menu on left-click (StatusNotifierItem.Activate)."""
+        if self._on_menu_requested is None:
+            return
+        menu = self._on_menu_requested()
+        if menu is None:
+            return
+        self._popup_menu = menu
+        event_time = Gtk.get_current_event_time()
+        if x or y:
+            def _position(_menu, *_args):
+                return (int(x), int(y), True)
+            menu.popup(None, None, _position, None, 0, event_time)
+        else:
+            menu.popup(None, None, None, None, 0, event_time)
 
     def set_icon(self, icon_name, description=''):
         """Update the indicator icon by theme icon name."""
@@ -173,6 +264,7 @@ class AppIndicatorBackend:
 
     def set_menu(self, menu):
         """Attach a DBusMenu-compatible ``Gtk.Menu`` to the indicator."""
+        self._attached_menu = menu
         self.indicator.set_menu(menu)
 
 
@@ -181,7 +273,7 @@ def create_tray_backend(on_menu_requested, preferred=None):
 
     Args:
         on_menu_requested (callable): zero-argument callable returning a
-            ``Gtk.Menu``, used by ``GtkStatusIconBackend`` on click.
+            ``Gtk.Menu``, used on tray icon click.
         preferred (str or None): ``'auto'``, ``'appindicator'``, ``'gtk'``,
             or ``None`` (reads ``NETWORKMGR_TRAY_BACKEND``, defaulting to
             ``'auto'``).
@@ -204,6 +296,13 @@ def create_tray_backend(on_menu_requested, preferred=None):
         log_info('[Tray] Using Gtk.StatusIcon backend (explicitly selected).')
         return GtkStatusIconBackend(on_menu_requested)
 
+    if choice == 'auto' and has_xembed_tray() and not _is_kde_desktop():
+        log_info(
+            '[Tray] Native XEmbed system tray detected; '
+            'using Gtk.StatusIcon backend.'
+        )
+        return GtkStatusIconBackend(on_menu_requested)
+
     module, namespace = load_appindicator_module()
     if module is None:
         if choice == 'appindicator':
@@ -221,7 +320,7 @@ def create_tray_backend(on_menu_requested, preferred=None):
 
     if choice == 'appindicator' or has_status_notifier_watcher():
         log_info(f'[Tray] Using {namespace} (AppIndicator) backend.')
-        return AppIndicatorBackend(module)
+        return AppIndicatorBackend(module, on_menu_requested=on_menu_requested)
 
     log_info(
         f'[Tray] {namespace} is installed, but {_SNI_WATCHER_BUS_NAME} is '
