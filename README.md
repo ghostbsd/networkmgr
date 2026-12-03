@@ -12,9 +12,11 @@ See https://www.freshports.org/net-mgmt/networkmgr/#add for instructions on inst
 
 #### Install using Python
 
-Packages that have to be installed before installing NetworkMgr:
+Packages that have to be installed before installing NetworkMgr (including AppIndicator tray support and VPN backends):
 
-`pkg install sudo py311-setuptools py311-gobject3 gtk-update-icon-cache hicolor-icon-theme`
+```shell
+pkg install sudo py312-setuptools py312-gobject3 py312-python-distutils-extra-3.5 libayatana-appindicator gtk-update-icon-cache hicolor-icon-theme openvpn wireguard-tools strongswan mpd5
+```
 
 If NetworkMgr was previously installed using a package, remove it:  
 
@@ -26,7 +28,7 @@ Download NetworkMgr, or clone this repository:
 
 Then: 
 
-`cd networkmgr` and `python3.8 setup.py install`
+`cd networkmgr` and `python3.12 setup.py install`
 
 Users of NetworkMgr must be members of the _wheel_ group. To add a user: 
 
@@ -36,20 +38,14 @@ Users of NetworkMgr must be members of the _wheel_ group. To add a user:
 
 NetworkMgr supports importing, creating, editing, and managing **OpenVPN**, **WireGuard**, **IPsec (IKEv2 / IKEv1)**, and **L2TP/IPsec (Windows Server / Corporate VPN)** connections directly from the system tray and configuration window.
 
-To install all VPN backends at once on GhostBSD / FreeBSD:
+All VPN backend packages (`openvpn`, `wireguard-tools`, `strongswan`, `mpd5`) are included in the `pkg install` command above. Breakdown by VPN protocol:
 
-```shell
-sudo pkg install openvpn wireguard-tools strongswan mpd5
-```
-
-Or install only the packages needed for your specific VPN protocol:
-
-| VPN Protocol | Required Packages | Install Command |
-| :--- | :--- | :--- |
-| **OpenVPN** (`.ovpn`, `.conf`) | `security/openvpn` | `sudo pkg install openvpn` |
-| **WireGuard** (`.conf`) | `net/wireguard-tools` | `sudo pkg install wireguard-tools` |
-| **IPsec — IKEv2 / IKEv1** (EAP-MSCHAPv2 / Windows Server IKEv2, PSK, X.509, XAuth) | `security/strongswan` | `sudo pkg install strongswan` |
-| **L2TP / IPsec** (Windows Server L2TP, MikroTik, Ubiquiti, FortiGate) | `security/strongswan`, `net/mpd5` | `sudo pkg install strongswan mpd5` |
+| VPN Protocol | Required Packages |
+| :--- | :--- |
+| **OpenVPN** (`.ovpn`, `.conf`) | `security/openvpn` (`openvpn`) |
+| **WireGuard** (`.conf`) | `net/wireguard-tools` (`wireguard-tools`) |
+| **IPsec — IKEv2 / IKEv1** (EAP-MSCHAPv2 / Windows Server IKEv2, PSK, X.509, XAuth) | `security/strongswan` (`strongswan`) |
+| **L2TP / IPsec** (Windows Server L2TP, MikroTik, Ubiquiti, FortiGate) | `security/strongswan`, `net/mpd5` (`strongswan`, `mpd5`) |
 
 ## Starting NetworkMgr
 

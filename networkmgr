@@ -1,12 +1,44 @@
 #!/usr/bin/env python
 
 import argparse
+import os
+import shutil
 import signal
 import sys
 from NetworkMgr.logger import set_verbose, log_info
+from NetworkMgr.tray_backend import VALID_BACKENDS
 from NetworkMgr.trayicon import TrayIcon
 
 signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
+def _ensure_root(args):
+    """Automatically elevate with sudo when invoked without root privileges.
+
+    NetworkMgr manages interfaces, wpa_supplicant, dhclient, and VPN tunnels,
+    which require root privileges on FreeBSD / GhostBSD. The installed sudoers
+    fragment allows operator users to run /usr/local/bin/networkmgr via sudo.
+    """
+    if os.geteuid() == 0:
+        return
+    script_path = shutil.which(sys.argv[0]) or os.path.realpath(__file__)
+    if script_path == '/usr/local/bin/networkmgr' or sys.stdin.isatty():
+        extra_args = []
+        if args.tray_backend is None:
+            env_backend = os.environ.get('NETWORKMGR_TRAY_BACKEND', '').strip().lower()
+            if env_backend in VALID_BACKENDS:
+                extra_args.extend(['--tray-backend', env_backend])
+        if not args.dbus_session_bus:
+            bus_addr = os.environ.get('DBUS_SESSION_BUS_ADDRESS', '').strip()
+            if bus_addr.startswith('unix:'):
+                extra_args.extend(['--dbus-session-bus', bus_addr])
+        try:
+            os.execvp(
+                'sudo',
+                ['sudo', script_path] + sys.argv[1:] + extra_args,
+            )
+        except OSError:
+            pass
 
 
 def main():
@@ -19,13 +51,33 @@ def main():
         action='store_true',
         help='enable verbose debug logging to stdout during connection attempts',
     )
+    parser.add_argument(
+        '--tray-backend',
+        choices=VALID_BACKENDS,
+        default=None,
+        help='tray icon backend to use (default: auto, or NETWORKMGR_TRAY_BACKEND)',
+    )
+    parser.add_argument(
+        '--dbus-session-bus',
+        default=None,
+        help=argparse.SUPPRESS,
+    )
     args = parser.parse_args()
+
+    _ensure_root(args)
+
+    if (
+        args.dbus_session_bus
+        and args.dbus_session_bus.startswith('unix:')
+        and not os.environ.get('DBUS_SESSION_BUS_ADDRESS')
+    ):
+        os.environ['DBUS_SESSION_BUS_ADDRESS'] = args.dbus_session_bus
 
     if args.verbose:
         set_verbose(True)
         log_info('Verbose mode enabled. Network and VPN connection events will be logged here.')
 
-    TrayIcon(verbose=args.verbose).run()
+    TrayIcon(verbose=args.verbose, tray_backend=args.tray_backend).run()
 
 
 if __name__ == '__main__':

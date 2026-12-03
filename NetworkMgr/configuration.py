@@ -15,16 +15,20 @@ import threading
 from subprocess import DEVNULL, run
 
 import gi
+gi.require_version('Gdk', '3.0')
 gi.require_version('Gtk', '3.0')
 
 # gi.require_version() has to run before the typelib is loaded, so the
 # imports below cannot be hoisted above it.
 # pylint: disable=wrong-import-position
-from gi.repository import Gtk, GLib, Pango
+from gi.repository import Gdk, Gtk, GLib, Pango
 from NetworkMgr.net_api import (
+    cancel_wifi_connection,
+    card_lock,
     default_card,
     disable_wifi,
     enable_wifi,
+    forget_network,
     is_interface_unmanaged,
     network_dictionary,
     nics_list,
@@ -37,7 +41,11 @@ from NetworkMgr.net_api import (
     stop_network_card,
     enable_slaac,
     disable_slaac,
-    wait_for_address
+    wait_for_address,
+    wpa_conf_networks,
+    wpa_daemon_available,
+    wpa_networks,
+    wpa_reconfigure,
 )
 from NetworkMgr.query import get_interface_settings, get_interface_settings_ipv6
 from NetworkMgr import validate
@@ -1701,6 +1709,261 @@ class ChooseVPNTypeDialog(Gtk.Dialog):
         return self.type_combo.get_active_id() or 'openvpn'
 
 
+class SavedWiFiNetworksDialog(Gtk.Dialog):
+    """Dialog to view and forget saved Wi-Fi networks managed by wpa_supplicant."""
+
+    def __init__(self, parent=None, wifi_nics=None, on_changed=None):
+        super().__init__(
+            title="Saved Wi-Fi Networks",
+            transient_for=parent,
+            modal=True,
+        )
+        self.set_default_size(520, 360)
+        self.set_position(Gtk.WindowPosition.CENTER_ON_PARENT)
+        self.set_border_width(12)
+        self.wifi_nics = list(wifi_nics or [])
+        self.on_changed = on_changed
+
+        content = self.get_content_area()
+        content.set_spacing(10)
+
+        header = Gtk.Label(
+            label="Manage saved wireless networks. Select one or more networks to forget their credentials."
+        )
+        header.set_xalign(0.0)
+        header.set_line_wrap(True)
+        content.pack_start(header, False, False, 0)
+
+        # Columns: 0=SSID, 1=Interface, 2=Status, 3=DaemonAvailable
+        self.list_store = Gtk.ListStore(str, str, str, bool)
+        self.tree_view = Gtk.TreeView(model=self.list_store)
+        self.tree_view.set_headers_visible(True)
+        selection = self.tree_view.get_selection()
+        selection.set_mode(Gtk.SelectionMode.MULTIPLE)
+        selection.connect("changed", self._on_selection_changed)
+
+        for title, col_idx, min_w in (
+            ("Network (SSID)", 0, 240),
+            ("Interface", 1, 100),
+            ("Status", 2, 110),
+        ):
+            renderer = Gtk.CellRendererText()
+            column = Gtk.TreeViewColumn(title, renderer, text=col_idx)
+            column.set_min_width(min_w)
+            column.set_resizable(True)
+            self.tree_view.append_column(column)
+
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_vexpand(True)
+        scroll.set_hexpand(True)
+        scroll.set_shadow_type(Gtk.ShadowType.IN)
+        scroll.add(self.tree_view)
+        content.pack_start(scroll, True, True, 0)
+
+        self.status_label = Gtk.Label(label="")
+        self.status_label.set_xalign(0.0)
+        content.pack_start(self.status_label, False, False, 0)
+
+        action_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        content.pack_start(action_bar, False, False, 0)
+
+        self.refresh_btn = Gtk.Button(label="Refresh")
+        self.refresh_btn.connect("clicked", lambda _w: self.refresh_networks())
+        action_bar.pack_start(self.refresh_btn, False, False, 0)
+
+        self.forget_btn = Gtk.Button(label="Forget Network")
+        self.forget_btn.set_tooltip_text(
+            "Remove the selected wireless network(s) from saved credentials"
+        )
+        self.forget_btn.connect("clicked", self.on_forget_clicked)
+        action_bar.pack_start(self.forget_btn, False, False, 0)
+
+        close_btn = Gtk.Button(label="Close")
+        close_btn.connect("clicked", lambda _w: self.response(Gtk.ResponseType.CLOSE))
+        action_bar.pack_end(close_btn, False, False, 0)
+
+        self.connect("key-press-event", self._on_key_press)
+        self.refresh_networks()
+        self.show_all()
+
+    def _on_key_press(self, _widget, event):
+        if event.keyval == Gdk.KEY_Delete:
+            if self.forget_btn.get_sensitive():
+                self.on_forget_clicked(None)
+            return True
+        if event.keyval == Gdk.KEY_Escape:
+            self.response(Gtk.ResponseType.CLOSE)
+            return True
+        return False
+
+    def _selected_rows(self):
+        model, paths = self.tree_view.get_selection().get_selected_rows()
+        rows = []
+        for path in paths:
+            it = model.get_iter(path)
+            if it is not None:
+                rows.append((model[it][0], model[it][1], model[it][3]))
+        return rows
+
+    def _on_selection_changed(self, _selection):
+        selected = self._selected_rows()
+        can_forget = bool(selected) and all(avail for _, _, avail in selected)
+        self.forget_btn.set_sensitive(can_forget)
+        if selected and not can_forget:
+            self.forget_btn.set_tooltip_text(
+                "wpa_supplicant is not running on the selected interface; "
+                "enable Wi-Fi to forget saved networks."
+            )
+        else:
+            self.forget_btn.set_tooltip_text(
+                "Remove the selected wireless network(s) from saved credentials"
+            )
+        if len(selected) > 1:
+            self.forget_btn.set_label(f"Forget {len(selected)} Networks")
+        else:
+            self.forget_btn.set_label("Forget Network")
+
+    def refresh_networks(self):
+        """Reload saved Wi-Fi networks from wpa_supplicant across Wi-Fi interfaces."""
+        self.list_store.clear()
+        nics = self.wifi_nics or [
+            n for n in nics_list() if 'wlan' in n
+        ]
+        seen = set()
+        unavailable_nics = []
+        for nic in nics:
+            if not wpa_daemon_available(nic):
+                unavailable_nics.append(nic)
+                continue
+            for net in wpa_networks(nic):
+                ssid = net.get('ssid', '')
+                if not ssid:
+                    continue
+                key = (nic, ssid)
+                if key in seen:
+                    continue
+                seen.add(key)
+                flags = net.get('flags', '')
+                if 'CURRENT' in flags:
+                    status = 'Connected'
+                elif 'DISABLED' in flags:
+                    status = 'Disabled'
+                else:
+                    status = 'Saved'
+                self.list_store.append([ssid, nic, status, True])
+
+        conf_fallback_used = False
+        if unavailable_nics:
+            conf_ssids = wpa_conf_networks()
+            if conf_ssids:
+                conf_fallback_used = True
+                for nic in unavailable_nics:
+                    for ssid in conf_ssids:
+                        key = (nic, ssid)
+                        if key in seen:
+                            continue
+                        seen.add(key)
+                        self.list_store.append(
+                            [ssid, nic, 'Saved (daemon offline)', False]
+                        )
+
+        count = len(self.list_store)
+        if unavailable_nics:
+            unavail_str = ', '.join(unavailable_nics)
+            if count == 0:
+                self.status_label.set_text(
+                    f"wpa_supplicant is unavailable on {unavail_str}; "
+                    "saved networks could not be loaded."
+                )
+            elif conf_fallback_used:
+                noun = "network" if count == 1 else "networks"
+                self.status_label.set_text(
+                    f"{count} saved Wi-Fi {noun} "
+                    f"(wpa_supplicant offline on {unavail_str}; read from config)."
+                )
+            else:
+                noun = "network" if count == 1 else "networks"
+                self.status_label.set_text(
+                    f"{count} saved Wi-Fi {noun} "
+                    f"(wpa_supplicant unavailable on {unavail_str})."
+                )
+        elif count == 0:
+            self.status_label.set_text("No saved Wi-Fi networks found.")
+        elif count == 1:
+            self.status_label.set_text("1 saved Wi-Fi network.")
+        else:
+            self.status_label.set_text(f"{count} saved Wi-Fi networks.")
+        self._on_selection_changed(self.tree_view.get_selection())
+
+    def on_forget_clicked(self, _widget):
+        """Confirm and forget the selected saved Wi-Fi network(s)."""
+        selected = [
+            (ssid, nic) for ssid, nic, avail in self._selected_rows() if avail
+        ]
+        if not selected:
+            return
+        if len(selected) == 1:
+            ssid, nic = selected[0]
+            prompt = f'Forget Wi-Fi network "{ssid}"?'
+            detail = (
+                f'Saved credentials for "{ssid}" on {nic} will be removed. '
+                'You will need to re-enter the password to connect again.'
+            )
+        else:
+            names = ', '.join(s for s, _ in selected[:5])
+            if len(selected) > 5:
+                names += f' (+{len(selected) - 5} more)'
+            prompt = f'Forget {len(selected)} saved Wi-Fi networks?'
+            detail = (
+                f'Saved credentials for {names} will be removed. '
+                'You will need to re-enter passwords to connect again.'
+            )
+
+        confirm = Gtk.MessageDialog(
+            transient_for=self,
+            modal=True,
+            message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.YES_NO,
+            text=prompt,
+        )
+        confirm.format_secondary_text(detail)
+        resp = confirm.run()
+        confirm.destroy()
+        if resp != Gtk.ResponseType.YES:
+            return
+
+        by_nic = {}
+        for ssid, nic in selected:
+            by_nic.setdefault(nic, []).append(ssid)
+
+        failed = []
+        for nic, ssids in by_nic.items():
+            cancel_wifi_connection(nic)
+            with card_lock(nic):
+                wpa_reconfigure(nic)
+                for ssid in ssids:
+                    if not forget_network(ssid, nic):
+                        failed.append(f"{ssid} ({nic})")
+
+        self.refresh_networks()
+        if self.on_changed is not None:
+            self.on_changed()
+
+        if failed:
+            err = Gtk.MessageDialog(
+                transient_for=self,
+                modal=True,
+                message_type=Gtk.MessageType.WARNING,
+                buttons=Gtk.ButtonsType.OK,
+                text="Could not forget some networks",
+            )
+            err.format_secondary_text(
+                "Failed to remove: " + ", ".join(failed)
+            )
+            err.run()
+            err.destroy()
+
+
 class NetworkSettingsWindow(Gtk.Window):
     """NetworkManager (`nm-connection-editor`) style Settings window.
 
@@ -1713,10 +1976,11 @@ class NetworkSettingsWindow(Gtk.Window):
 
     def __init__(self, on_changed=None):
         super().__init__(title="Network Connections — Settings")
-        self.set_default_size(720, 480)
+        self.set_default_size(780, 480)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_border_width(12)
         self.on_changed = on_changed
+        self._wifi_nics = []
 
         main_vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         self.add(main_vbox)
@@ -1798,6 +2062,13 @@ class NetworkSettingsWindow(Gtk.Window):
         self.manage_btn.connect("clicked", self.on_manage_clicked)
         action_bar.pack_start(self.manage_btn, False, False, 0)
 
+        self.saved_wifi_btn = Gtk.Button(label="Saved Wi-Fi...")
+        self.saved_wifi_btn.set_tooltip_text(
+            "View and forget saved Wi-Fi networks"
+        )
+        self.saved_wifi_btn.connect("clicked", self.on_saved_wifi_clicked)
+        action_bar.pack_start(self.saved_wifi_btn, False, False, 0)
+
         self.delete_btn = Gtk.Button(label="– Delete")
         self.delete_btn.set_tooltip_text("Delete the selected VPN connection")
         self.delete_btn.connect("clicked", self.on_delete_clicked)
@@ -1816,6 +2087,8 @@ class NetworkSettingsWindow(Gtk.Window):
 
     def refresh_connections(self):
         """Populate Ethernet, Wi-Fi, and VPN sections in the TreeStore."""
+        prev = self._selected_item()
+        prev_key = (prev['category'], prev['subtype'], prev['id']) if prev else None
         self.tree_store.clear()
 
         card_info = network_dictionary()
@@ -1824,6 +2097,8 @@ class NetworkSettingsWindow(Gtk.Window):
 
         eth_nics = [n for n in all_nics if 'wlan' not in n]
         wifi_nics = [n for n in all_nics if 'wlan' in n]
+        self._wifi_nics = list(wifi_nics)
+        self.saved_wifi_btn.set_sensitive(bool(self._wifi_nics))
 
         if eth_nics:
             eth_root = self.tree_store.append(
@@ -1960,7 +2235,25 @@ class NetworkSettingsWindow(Gtk.Window):
             )
 
         self.tree_view.expand_all()
+        if prev_key is not None:
+            self._select_item_by_key(prev_key)
         self._on_selection_changed(self.tree_view.get_selection())
+
+    def _select_item_by_key(self, target_key):
+        """Re-select a row matching `(category, subtype, id)` after refresh."""
+        selection = self.tree_view.get_selection()
+
+        def _match(model, _path, tree_iter):
+            if (
+                model[tree_iter][4],
+                model[tree_iter][6],
+                model[tree_iter][5],
+            ) == target_key:
+                selection.select_iter(tree_iter)
+                return True
+            return False
+
+        self.tree_store.foreach(_match)
 
     def _selected_item(self):
         sel = self.tree_view.get_selection()
@@ -1989,8 +2282,60 @@ class NetworkSettingsWindow(Gtk.Window):
         is_nic = has_item and item['category'] == 'nic'
         is_vpn = has_item and item['category'] == 'vpn'
         is_unmanaged = is_nic and item['state'] == 'Unmanaged'
+        is_disabled = is_nic and item['state'].startswith('Disabled')
+        is_unplugged = (
+            is_nic
+            and item['subtype'] == 'ethernet'
+            and item['state'].startswith('Unplug')
+        )
         self.edit_btn.set_sensitive(has_item and not is_unmanaged)
-        self.toggle_btn.set_sensitive(has_item and not is_unmanaged)
+        if is_nic and not is_unmanaged:
+            nic = item['id']
+            if item['subtype'] == 'wifi':
+                if is_disabled:
+                    self.toggle_btn.set_label(f"Enable {nic}")
+                    self.toggle_btn.set_tooltip_text(
+                        f"Enable wireless interface {nic}"
+                    )
+                else:
+                    self.toggle_btn.set_label(f"Disable {nic}")
+                    self.toggle_btn.set_tooltip_text(
+                        f"Disable wireless interface {nic}"
+                    )
+                self.toggle_btn.set_sensitive(True)
+            else:
+                if is_disabled:
+                    self.toggle_btn.set_label(f"Enable {nic}")
+                    self.toggle_btn.set_tooltip_text(f"Enable interface {nic}")
+                    self.toggle_btn.set_sensitive(True)
+                elif is_unplugged:
+                    self.toggle_btn.set_label(f"Disable {nic}")
+                    self.toggle_btn.set_tooltip_text(
+                        f"Interface {nic} has no cable connected"
+                    )
+                    self.toggle_btn.set_sensitive(False)
+                else:
+                    self.toggle_btn.set_label(f"Disable {nic}")
+                    self.toggle_btn.set_tooltip_text(f"Disable interface {nic}")
+                    self.toggle_btn.set_sensitive(True)
+        elif is_vpn:
+            is_connected = (
+                item['state'].startswith('Connected')
+                or item['state'] == 'Connecting'
+            )
+            self.toggle_btn.set_label("Disconnect" if is_connected else "Connect")
+            self.toggle_btn.set_tooltip_text(
+                "Disconnect the selected VPN connection"
+                if is_connected
+                else "Connect the selected VPN connection"
+            )
+            self.toggle_btn.set_sensitive(True)
+        else:
+            self.toggle_btn.set_label("Connect / Disconnect")
+            self.toggle_btn.set_tooltip_text(
+                "Enable or disable the selected interface, or connect/disconnect a VPN"
+            )
+            self.toggle_btn.set_sensitive(False)
         self.manage_btn.set_sensitive(is_nic)
         if is_nic:
             self.manage_btn.set_label(
@@ -2006,6 +2351,21 @@ class NetworkSettingsWindow(Gtk.Window):
         managed = item['state'] == 'Unmanaged'
         if set_interface_managed(item['id'], managed):
             self._notify_changed()
+
+    def on_saved_wifi_clicked(self, _widget):
+        """Open the Saved Wi-Fi Networks dialog to view and forget networks."""
+        item = self._selected_item()
+        if item and item['category'] == 'nic' and item['subtype'] == 'wifi':
+            nics = [item['id']] + [n for n in self._wifi_nics if n != item['id']]
+        else:
+            nics = list(self._wifi_nics)
+        dialog = SavedWiFiNetworksDialog(
+            parent=self,
+            wifi_nics=nics,
+            on_changed=self._notify_changed,
+        )
+        dialog.run()
+        dialog.destroy()
 
     def on_row_activated(self, _tree_view, _path, _column):
         """Double-clicking a row opens its configuration editor."""
@@ -2112,20 +2472,21 @@ class NetworkSettingsWindow(Gtk.Window):
         is_connected = item['state'].startswith('Connected') or item['state'] == 'Connecting'
 
         if item['category'] == 'nic':
+            is_disabled = item['state'].startswith('Disabled')
             if item['subtype'] == 'wifi':
-                if is_connected:
-                    if disable_wifi(ident):
-                        show_connection_notification(ident, False)
-                else:
+                if is_disabled:
                     if enable_wifi(ident):
                         show_connection_notification(ident, True)
-            else:
-                if is_connected:
-                    if stop_network_card(ident):
-                        show_connection_notification(ident, False)
                 else:
+                    if disable_wifi(ident):
+                        show_connection_notification(ident, False)
+            else:
+                if is_disabled:
                     if start_network_card(ident):
                         show_connection_notification(ident, True)
+                elif not item['state'].startswith('Unplug'):
+                    if stop_network_card(ident):
+                        show_connection_notification(ident, False)
             self._notify_changed()
             return
 
