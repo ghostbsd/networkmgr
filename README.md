@@ -12,10 +12,10 @@ See https://www.freshports.org/net-mgmt/networkmgr/#add for instructions on inst
 
 #### Install using Python
 
-Packages that have to be installed before installing NetworkMgr (including VPN backends):
+Packages that have to be installed before installing NetworkMgr (including AppIndicator tray support and VPN backends):
 
 ```shell
-pkg install sudo py312-setuptools py312-gobject3 py312-python-distutils-extra-3.5 gtk-update-icon-cache hicolor-icon-theme openvpn wireguard-tools strongswan mpd5
+pkg install sudo py312-setuptools py312-gobject3 py312-python-distutils-extra-3.5 libayatana-appindicator gtk-update-icon-cache hicolor-icon-theme openvpn wireguard-tools strongswan mpd5
 ```
 
 If NetworkMgr was previously installed using a package, remove it:  
