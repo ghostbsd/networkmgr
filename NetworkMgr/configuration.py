@@ -12,7 +12,7 @@ checked by NetworkMgr.validate first, since rc.conf runs as shell code.
 import os
 import re
 import threading
-from subprocess import DEVNULL, run
+from subprocess import DEVNULL, PIPE, run
 
 import gi
 gi.require_version('Gdk', '3.0')
