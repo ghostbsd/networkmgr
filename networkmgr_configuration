@@ -15,6 +15,11 @@ if os.geteuid() != 0:
     except OSError:
         pass
 
+from NetworkMgr.xauth import use_sudo_user_xauthority
+
+# Gtk opens the X display on import, so this has to run first.
+use_sudo_user_xauthority()
+
 
 def _is_networkmgr_tray_cmd(cmd):
     """Return True if command string is executing networkmgr as the main script."""

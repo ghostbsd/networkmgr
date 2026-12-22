@@ -5,6 +5,11 @@ import os
 import shutil
 import signal
 import sys
+from NetworkMgr.xauth import use_sudo_user_xauthority
+
+# Gtk opens the X display on import, so this has to run first.
+use_sudo_user_xauthority()
+
 from NetworkMgr.logger import set_verbose, log_info
 from NetworkMgr.tray_backend import VALID_BACKENDS
 from NetworkMgr.trayicon import TrayIcon
