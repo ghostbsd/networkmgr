@@ -2368,7 +2368,8 @@ class NetworkSettingsWindow(Gtk.Window):
 
         Inside the tray process the window opens directly. From the
         standalone networkmgr_configuration process the running tray is
-        signalled, or started with --show-networks if it is not running.
+        asked over the instance socket, or started with --show-networks if it
+        is not running.
         """
         if self.on_show_wifi is not None:
             self.on_show_wifi(None, self)

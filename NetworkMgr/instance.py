@@ -3,26 +3,32 @@
 """Single-instance handling for the NetworkMgr tray.
 
 Only one tray may run per user and display. The running tray holds an
-exclusive ``flock`` on a per-session pid file. A second launch finds the
-lock taken and, rather than starting a duplicate tray icon, asks the
-running one to open its Wi-Fi Networks window by sending it ``SIGUSR1``.
+exclusive ``flock`` on a per-session pid file and listens on a Unix socket
+next to it. A second launch finds the lock taken and, rather than starting
+a duplicate tray icon, connects to that socket to ask the running tray to
+open its Wi-Fi Networks window.
 
-This is what lets the "NetworkMgr" entry under Applications -> Internet
-both start the tray when it is not running and bring up the network list
-of the tray that already is.
+A socket is used instead of a signal on purpose: a pid read from the pid
+file can be reused by an unrelated process if the tray exits in between,
+and a signal would then reach that process. A connection can only reach
+the tray that is listening; if it has exited, the connection just fails.
 """
 
 import fcntl
 import os
 import re
-import signal
+import socket
 import tempfile
+import threading
 import time
-
-SHOW_NETWORKS_SIGNAL = signal.SIGUSR1
 
 _SYSTEM_RUN_DIR = '/var/run'
 _SAFE_CHARS = re.compile(r'[^A-Za-z0-9_.-]')
+_SHOW_NETWORKS_REQUEST = b'show-networks\n'
+
+# The listening socket, created right after the lock is taken so requests
+# that arrive before GTK starts wait in its backlog instead of failing.
+_request_socket = None
 
 
 def _session_user():
@@ -44,30 +50,6 @@ def _session_display():
     ).strip()
 
 
-_early_request = False
-
-
-def _early_handler(_signum, _frame):
-    global _early_request
-    _early_request = True
-
-
-def install_early_signal_handler():
-    """Catch a show-networks request that arrives before GTK is running.
-
-    The default action of SIGUSR1 is to terminate the process, so this must
-    be installed before the instance lock is taken: from that moment other
-    launches may signal this process. The tray later replaces it with a
-    GLib handler and asks early_request_received() what it missed.
-    """
-    signal.signal(SHOW_NETWORKS_SIGNAL, _early_handler)
-
-
-def early_request_received():
-    """Return True if a show-networks request arrived before GTK started."""
-    return _early_request
-
-
 def pid_file_path():
     """Return the pid file path for the current user and display.
 
@@ -83,6 +65,11 @@ def pid_file_path():
     return os.path.join(run_dir, f'networkmgr-{name}.pid')
 
 
+def socket_path():
+    """Return the request socket path that belongs to pid_file_path()."""
+    return pid_file_path()[:-len('.pid')] + '.sock'
+
+
 def _open_pid_file(path):
     return os.open(
         path,
@@ -91,13 +78,41 @@ def _open_pid_file(path):
     )
 
 
+def _create_request_socket():
+    """Listen for requests from later launches. Only the lock holder calls this."""
+    global _request_socket  # pylint: disable=global-statement
+    path = socket_path()
+    # We hold the lock, so a socket file left here belongs to a tray that
+    # is gone.
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        old_umask = os.umask(0o177)
+        try:
+            sock.bind(path)
+        finally:
+            os.umask(old_umask)
+        sock.listen(8)
+    except OSError:
+        # No request socket (path too long, read-only directory): the tray
+        # still runs, later launches just cannot reach it.
+        sock.close()
+        return
+    _request_socket = sock
+
+
 def acquire_instance_lock():
     """Become the single tray instance for this session.
 
     Returns:
         int or None: the locked pid file descriptor, which must stay open
-            for the life of the process, or None when another tray already
-            holds the lock.
+            for the life of the process (-1 when no lock file could be
+            created at all), or None when another tray already holds it.
     """
     try:
         fd = _open_pid_file(pid_file_path())
@@ -112,11 +127,33 @@ def acquire_instance_lock():
         return None
     os.ftruncate(fd, 0)
     os.write(fd, f'{os.getpid()}\n'.encode('ascii'))
+    _create_request_socket()
     return fd
+
+
+def _lock_is_held():
+    """Return True while some tray holds the instance lock."""
+    try:
+        fd = os.open(pid_file_path(), os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+    except OSError:
+        return False
+    try:
+        # A shared lock succeeds only when nobody holds the exclusive one.
+        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    else:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        return False
+    finally:
+        os.close(fd)
 
 
 def running_instance_pid(wait=2.0):
     """Return the pid of the tray running for this session, if any.
+
+    Informational only (is a tray running?); never use the result to signal
+    the process, since the pid can be reused once the tray exits.
 
     Args:
         wait (float): seconds to wait for a tray that holds the lock but
@@ -131,7 +168,6 @@ def running_instance_pid(wait=2.0):
         return None
     try:
         try:
-            # A shared lock succeeds only when nobody holds the exclusive one.
             fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except OSError:
             pass
@@ -151,17 +187,60 @@ def running_instance_pid(wait=2.0):
         os.close(fd)
 
 
-def ask_running_instance_to_show_networks():
+def ask_running_instance_to_show_networks(wait=2.0):
     """Ask the running tray to open its Wi-Fi Networks window.
 
+    Args:
+        wait (float): seconds to keep trying while a tray holds the lock
+            but has not created its socket yet (it is starting up).
+
     Returns:
-        bool: True when a running tray was found and signalled.
+        bool: True when a running tray accepted the request.
     """
-    pid = running_instance_pid()
-    if pid is None:
-        return False
-    try:
-        os.kill(pid, SHOW_NETWORKS_SIGNAL)
-    except OSError:
-        return False
-    return True
+    deadline = time.monotonic() + wait
+    while True:
+        if not _lock_is_held():
+            return False
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+                sock.settimeout(2)
+                sock.connect(socket_path())
+                sock.sendall(_SHOW_NETWORKS_REQUEST)
+            return True
+        except (FileNotFoundError, ConnectionRefusedError):
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.05)
+        except OSError:
+            return False
+
+
+def serve_requests(on_show_networks):
+    """Handle requests from later launches on a background thread.
+
+    Args:
+        on_show_networks (callable): called on the serving thread for each
+            show-networks request; it must hand off to the GTK thread
+            itself (GLib.idle_add).
+    """
+    sock = _request_socket
+    if sock is None:
+        return
+
+    def _serve():
+        while True:
+            try:
+                conn, _addr = sock.accept()
+            except OSError:
+                time.sleep(0.5)
+                continue
+            with conn:
+                try:
+                    conn.settimeout(1)
+                    data = conn.recv(64)
+                except OSError:
+                    continue
+            if data == _SHOW_NETWORKS_REQUEST:
+                on_show_networks()
+
+    threading.Thread(target=_serve, daemon=True).start()

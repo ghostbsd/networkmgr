@@ -52,7 +52,7 @@ from NetworkMgr.net_api import (
     save_eap_network
 )
 from NetworkMgr.configuration import open_configuration, open_network_settings
-from NetworkMgr.instance import SHOW_NETWORKS_SIGNAL, early_request_received
+from NetworkMgr.instance import serve_requests
 from NetworkMgr.wifi_window import WifiNetworksWindow, raise_window
 
 from NetworkMgr.wg_api import (
@@ -897,7 +897,7 @@ class TrayIcon:
         """Open the Wi-Fi Networks window, or raise it if already open.
 
         Reached from the tray menu, from the Settings window, and from a
-        second ``networkmgr --show-networks`` launch, which signals this
+        second ``networkmgr --show-networks`` launch, which asks this
         process.
 
         Args:
@@ -921,11 +921,10 @@ class TrayIcon:
     def _on_wifi_window_destroyed(self, _window):
         self.wifi_window = None
 
-    def _on_show_networks_signal(self):
-        """Handle the request from another launch to show the window."""
+    def _on_show_networks_request(self):
+        """Handle another launch's request to show the window (any thread)."""
         log_debug('[Tray] Show Wi-Fi Networks window requested by another launch')
-        self.show_networks_window()
-        return GLib.SOURCE_CONTINUE
+        GLib.idle_add(self.show_networks_window)
 
     def _notify_wifi_window(self):
         if self.wifi_window is not None:
@@ -1527,13 +1526,9 @@ class TrayIcon:
         self.thr.start()
         threading.Thread(target=self._watch_routing_socket, daemon=True).start()
         # A second launch asks this one to show the Wi-Fi Networks window
-        # (see NetworkMgr.instance). GLib's handler replaces the provisional
-        # Python one the networkmgr script installs before taking the lock.
-        GLib.unix_signal_add(
-            GLib.PRIORITY_DEFAULT, SHOW_NETWORKS_SIGNAL,
-            self._on_show_networks_signal
-        )
-        if self._show_networks_on_start or early_request_received():
+        # over the instance socket (see NetworkMgr.instance).
+        serve_requests(self._on_show_networks_request)
+        if self._show_networks_on_start:
             GLib.idle_add(self.show_networks_window)
         Gtk.main()
 

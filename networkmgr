@@ -8,7 +8,6 @@ import sys
 from NetworkMgr.instance import (
     acquire_instance_lock,
     ask_running_instance_to_show_networks,
-    install_early_signal_handler,
 )
 from NetworkMgr.logger import set_verbose, log_info
 from NetworkMgr.tray_backend import VALID_BACKENDS
@@ -88,9 +87,7 @@ def main():
         set_verbose(True)
         log_info('Verbose mode enabled. Network and VPN connection events will be logged here.')
 
-    # One tray per user and display. Must be installed before the lock is
-    # taken, since other launches may signal this process from then on.
-    install_early_signal_handler()
+    # One tray per user and display (see NetworkMgr.instance).
     instance_lock = acquire_instance_lock()
     if instance_lock is None:
         if args.show_networks:
