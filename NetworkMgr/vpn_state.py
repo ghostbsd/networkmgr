@@ -18,7 +18,6 @@ from subprocess import DEVNULL, PIPE, TimeoutExpired, run
 
 from NetworkMgr.ipsec_api import ipsec_configs, ipsec_is_connected
 from NetworkMgr.openvpn_api import OPENVPN_CONFIG_PATH, openvpn_status
-from NetworkMgr.wg_api import _wg_binary
 
 # Per command run here. The status helpers in openvpn_api / ipsec_api have
 # their own bound of the same order.
@@ -31,12 +30,37 @@ class _Undetermined(Exception):
     """A probe timed out or ran out of budget: no answer this refresh."""
 
 
-def _run_probe(args):
+# Every command below is a literal argument list with an absolute path:
+# this runs as root on every refresh, so nothing is resolved through PATH
+# or built from variables.
+_PROBE_KWARGS = {
+    'stdout': PIPE, 'stderr': DEVNULL, 'text': True, 'check': False,
+    'timeout': PROBE_TIMEOUT,
+}
+
+
+def _is_executable(path):
+    return os.path.isfile(path) and os.access(path, os.X_OK)
+
+
+def _wg_show_interfaces():
+    """Run `wg show interfaces` from ports, else base; None if not installed."""
     try:
-        return run(args, stdout=PIPE, stderr=DEVNULL, text=True, check=False,
-                   timeout=PROBE_TIMEOUT)
+        if _is_executable('/usr/local/bin/wg'):
+            return run(['/usr/local/bin/wg', 'show', 'interfaces'], **_PROBE_KWARGS)
+        if _is_executable('/usr/bin/wg'):
+            return run(['/usr/bin/wg', 'show', 'interfaces'], **_PROBE_KWARGS)
     except TimeoutExpired as err:
-        raise _Undetermined(f'{args[0]} timed out') from err
+        raise _Undetermined('wg timed out') from err
+    return None
+
+
+def _pgrep_openvpn():
+    """Run `pgrep -x openvpn`."""
+    try:
+        return run(['/bin/pgrep', '-x', 'openvpn'], **_PROBE_KWARGS)
+    except TimeoutExpired as err:
+        raise _Undetermined('pgrep timed out') from err
 
 
 def _check_budget(deadline):
@@ -46,12 +70,11 @@ def _check_budget(deadline):
 
 def _wireguard_up(_deadline):
     """True when at least one WireGuard interface exists."""
-    wg_bin = _wg_binary()
-    if wg_bin is None:
-        return False
     try:
-        res = _run_probe([wg_bin, 'show', 'interfaces'])
+        res = _wg_show_interfaces()
     except OSError:
+        return False
+    if res is None:
         return False
     return res.returncode == 0 and bool(res.stdout.strip())
 
@@ -59,7 +82,7 @@ def _wireguard_up(_deadline):
 def _openvpn_up(deadline):
     """True when an OpenVPN profile reports Connected."""
     try:
-        res = _run_probe(['pgrep', '-x', 'openvpn'])
+        res = _pgrep_openvpn()
     except OSError:
         return False
     if res.returncode != 0:

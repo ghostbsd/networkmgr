@@ -11,7 +11,6 @@ checked by NetworkMgr.validate first, since rc.conf runs as shell code.
 
 import os
 import re
-import shutil
 import threading
 from subprocess import DEVNULL, Popen, run
 
@@ -2376,10 +2375,11 @@ class NetworkSettingsWindow(Gtk.Window):
             return
         if ask_running_instance_to_show_networks():
             return
-        tray_bin = shutil.which('networkmgr') or '/usr/local/bin/networkmgr'
+        # A fixed absolute path, never a PATH lookup: this runs as root, and
+        # resolving "networkmgr" through PATH could start another program.
         try:
             Popen(
-                [tray_bin, '--show-networks'],
+                ['/usr/local/bin/networkmgr', '--show-networks'],
                 stdin=DEVNULL, stdout=DEVNULL, stderr=DEVNULL,
                 start_new_session=True, close_fds=True,
             )

@@ -19,7 +19,12 @@ import threading
 import gi
 gi.require_version('Gtk', '3.0')
 from gi.repository import Gdk, GLib, Gtk
-from NetworkMgr.net_api import network_dictionary, request_scan, scan_networks
+from NetworkMgr.net_api import (
+    network_dictionary,
+    request_scan,
+    scan_networks,
+    wifi_connection_active,
+)
 
 gettext.bindtextdomain('NetworkMgr', '/usr/local/share/locale')
 gettext.textdomain('NetworkMgr')
@@ -128,7 +133,9 @@ class WifiNetworksWindow(Gtk.Window):
         # "not found yet", not "no networks").
         self._followup_ids = []
         self._awaiting_scan = False
-        self._connecting_ssid = None
+        # (interface, ssid) of the last Connect pressed here; shown as
+        # "Connecting..." only while that interface has an attempt running.
+        self._connecting = None
         self._refreshing = False
         self._timer_id = None
         self._populating = False
@@ -266,9 +273,18 @@ class WifiNetworksWindow(Gtk.Window):
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    def _busy(self):
-        """True while the tray is in the middle of a Wi-Fi connection attempt."""
-        return bool(getattr(self.tray, '_active_wifi_connections', None))
+    def _busy(self, card=None):
+        """True while a connection attempt is running on the selected adapter.
+
+        An attempt on another Wi-Fi adapter does not count: this adapter's
+        controls stay usable.
+
+        Args:
+            card (str or None): the adapter to ask about; the selected one
+                when None.
+        """
+        card = card or self._selected_card()
+        return card is not None and wifi_connection_active(card)
 
     def _on_timer(self):
         # A scan in the middle of an association can disturb it.
@@ -405,7 +421,13 @@ class WifiNetworksWindow(Gtk.Window):
         state = data.get('state', {})
         connection = state.get('connection')
         connected_ssid = state.get('ssid') if connection == 'Connected' else None
-        connecting_ssid = (self._connecting_ssid or _("the network")) if self._busy() else None
+        connecting_ssid = None
+        if self._busy(card):
+            if self._connecting and self._connecting[0] == card:
+                connecting_ssid = self._connecting[1]
+            else:
+                # Started elsewhere (the tray menu) on this adapter.
+                connecting_ssid = _("the network")
 
         if connection == 'Disabled':
             self.status_label.set_text(
@@ -522,7 +544,7 @@ class WifiNetworksWindow(Gtk.Window):
         ssid = network['ssid']
         # Shown while the tray reports an attempt in progress. A secured
         # network that is not saved yet opens a credentials dialog first.
-        self._connecting_ssid = ssid
+        self._connecting = (card, ssid)
         if network['security'] == 'OPEN':
             self.tray.connect_open_network(None, ssid, card)
         elif network['enterprise']:

@@ -20,7 +20,7 @@ import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('GdkPixbuf', '2.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, GObject, GLib, Pango
-from time import sleep
+from time import monotonic, sleep
 from NetworkMgr.net_api import (
     begin_wifi_connection,
     card_lock,
@@ -204,6 +204,9 @@ _ROUTE_BACKOFF_MAX_SECONDS = 5.0
 _VPN_ICON_SIZE = 64
 # Fallback when the padlock cannot be drawn: the theme's VPN (key) icon.
 _VPN_FALLBACK_ICON = 'network-vpn'
+# A failed padlock render (theme not loaded yet, /var/run briefly not
+# writable...) is retried after this long instead of keeping the key icon.
+_VPN_RENDER_RETRY_SECONDS = 30
 
 
 def _vpn_icon_dir():
@@ -334,9 +337,17 @@ class TrayIcon:
         self._refresh_applied = 0
         self.wifi_window = None
         self._show_networks_on_start = show_networks
-        # (icon theme, base icon name) -> padlocked PNG path, or the
-        # fallback icon name.
+        # (icon theme, base icon name) -> (padlocked PNG path, None), or
+        # (fallback icon name, monotonic time to retry the render).
         self._vpn_icons = {}
+        # Redraw at once when the icon theme changes, so the padlock is
+        # drawn over the new theme's icon without waiting for a refresh.
+        settings = Gtk.Settings.get_default()
+        if settings is not None:
+            settings.connect(
+                'notify::gtk-icon-theme-name',
+                lambda *_args: GLib.idle_add(self.update_tray),
+            )
         self.tray_backend = create_tray_backend(
             self.build_menu, preferred=tray_backend
         )
@@ -1574,12 +1585,21 @@ class TrayIcon:
         theme = _icon_theme_tag()
         key = (theme, base_name)
         cached = self._vpn_icons.get(key)
-        if cached and (cached == _VPN_FALLBACK_ICON or os.path.isfile(cached)):
-            return cached
+        if cached is not None:
+            result, retry_at = cached
+            if retry_at is None and os.path.isfile(result):
+                return result
+            if retry_at is not None and monotonic() < retry_at:
+                return result
         path = os.path.join(_vpn_icon_dir(), f'{theme}-{base_name}-vpn.png')
-        result = path if _render_vpn_icon(base_name, path) else _VPN_FALLBACK_ICON
-        self._vpn_icons[key] = result
-        return result
+        if _render_vpn_icon(base_name, path):
+            self._vpn_icons[key] = (path, None)
+            return path
+        # Fall back to the key icon for now, and try drawing again later.
+        self._vpn_icons[key] = (
+            _VPN_FALLBACK_ICON, monotonic() + _VPN_RENDER_RETRY_SECONDS
+        )
+        return _VPN_FALLBACK_ICON
 
     def run(self):
         """Start the background refresh thread and hand control to GTK.

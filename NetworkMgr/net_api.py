@@ -102,6 +102,17 @@ def end_wifi_connection(wifi_card, cancel_event):
             _CARD_CANCEL_EVENTS.pop(wifi_card, None)
 
 
+def wifi_connection_active(wifi_card):
+    """Return True while a connection attempt is running on ``wifi_card``.
+
+    Covers the span from begin_wifi_connection() to end_wifi_connection(),
+    unless the attempt was cancelled.
+    """
+    with _CARD_LOCKS_GUARD:
+        cancel_event = _CARD_CANCEL_EVENTS.get(wifi_card)
+    return cancel_event is not None and not cancel_event.is_set()
+
+
 def _cancel_wifi_connection(wifi_card):
     """Signal any pending or in-flight connection worker on wifi_card to abort."""
     with _CARD_LOCKS_GUARD:
