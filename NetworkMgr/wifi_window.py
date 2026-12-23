@@ -103,6 +103,12 @@ class WifiNetworksWindow(Gtk.Window):
 
         self._cards = {}
         self._scan = {}
+        # Interface the networks in self._scan were scanned on. The list is
+        # only shown, and Connect only enabled, for that interface.
+        self._scan_card = None
+        # A refresh asked for while one was running: None, or whether it
+        # wanted a fresh scan. Serviced when the running one finishes.
+        self._pending_refresh = None
         self._connecting_ssid = None
         self._refreshing = False
         self._timer_id = None
@@ -204,6 +210,9 @@ class WifiNetworksWindow(Gtk.Window):
             scan (bool): True to ask wpa_supplicant for a fresh scan first.
         """
         if self._refreshing:
+            # Do not drop it: the selection may have changed since the
+            # running refresh started.
+            self._pending_refresh = bool(self._pending_refresh) or scan
             return
         self._refreshing = True
         card = self._selected_card()
@@ -211,6 +220,7 @@ class WifiNetworksWindow(Gtk.Window):
         def _worker():
             cards = {}
             results = {}
+            target = None
             try:
                 info = network_dictionary()
                 cards = {
@@ -223,7 +233,7 @@ class WifiNetworksWindow(Gtk.Window):
                         request_scan(target)
                     results = scan_networks(target)
             finally:
-                GLib.idle_add(self._apply_refresh, cards, results)
+                GLib.idle_add(self._apply_refresh, cards, results, target)
 
         threading.Thread(target=_worker, daemon=True).start()
 
@@ -236,28 +246,48 @@ class WifiNetworksWindow(Gtk.Window):
         self.refresh(scan=not self._busy())
         return True
 
-    def _apply_refresh(self, cards, results):
+    def _apply_refresh(self, cards, results, scan_card):
+        """Show a worker's results, if they still match the selection.
+
+        Args:
+            cards (dict): Wi-Fi interfaces and their state.
+            results (dict): scan results read from ``scan_card``.
+            scan_card (str or None): the interface the worker scanned.
+        """
         self._refreshing = False
         if self._destroyed:
             return False
         self._cards = cards
-        self._scan = results
         self._populate_cards()
+        selected = self._selected_card()
+        if scan_card is not None and scan_card == selected:
+            self._scan = results
+            self._scan_card = scan_card
+        elif self._scan_card != selected:
+            # Results for another adapter: never show them as this one's.
+            self._scan = {}
+            self._scan_card = None
         self._populate_networks()
+        pending = self._pending_refresh
+        self._pending_refresh = None
+        if pending is not None or (selected is not None and scan_card != selected):
+            self.refresh(scan=bool(pending) or scan_card != selected)
         return False
 
     def _populate_cards(self):
         current = self._selected_card()
         names = sorted(self._cards)
         existing = [row[1] for row in self.card_combo.get_model() or []]
-        if existing != names:
-            self._populating = True
-            self.card_combo.remove_all()
-            for name in names:
-                self.card_combo.append(name, name)
+        self._populating = True
+        try:
+            if existing != names:
+                self.card_combo.remove_all()
+                for name in names:
+                    self.card_combo.append(name, name)
+            if names:
+                self.card_combo.set_active_id(current if current in names else names[0])
+        finally:
             self._populating = False
-        if names:
-            self.card_combo.set_active_id(current if current in names else names[0])
         self.card_row.set_visible(len(names) > 1)
 
     def _current_state(self):
@@ -305,6 +335,15 @@ class WifiNetworksWindow(Gtk.Window):
                 )
         else:
             self.status_label.set_text(_("Not connected. Choose a network below and press Connect."))
+
+        if self._scan_card != card:
+            # Waiting for this interface's first scan.
+            if connection != 'Disabled':
+                self.status_label.set_text(
+                    _("Looking for Wi-Fi networks on %s...") % card
+                )
+            self._update_buttons()
+            return
 
         networks = sorted(
             self._scan.values(),
@@ -358,6 +397,7 @@ class WifiNetworksWindow(Gtk.Window):
         busy = self._busy()
         self.connect_btn.set_sensitive(
             card is not None
+            and self._scan_card == card
             and connection != 'Disabled'
             and network is not None
             and network.get('security') != 'WPA3-SAE'
@@ -378,7 +418,7 @@ class WifiNetworksWindow(Gtk.Window):
             return
         card = self._selected_card()
         network = self._selected_network()
-        if card is None or network is None:
+        if card is None or network is None or self._scan_card != card:
             return
         ssid = network['ssid']
         # Shown while the tray reports an attempt in progress. A secured
@@ -413,8 +453,14 @@ class WifiNetworksWindow(Gtk.Window):
             self.refresh()
 
     def _on_card_changed(self, _combo):
-        if not self._populating:
-            self.refresh(scan=True)
+        if self._populating:
+            return
+        # Clear the other adapter's networks now, so none of them can be
+        # picked while this one is scanned.
+        self._scan = {}
+        self._scan_card = None
+        self._populate_networks()
+        self.refresh(scan=True)
 
     def _on_key_press(self, _widget, event):
         if event.keyval == Gdk.KEY_Escape:
