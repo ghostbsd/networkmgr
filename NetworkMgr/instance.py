@@ -31,6 +31,10 @@ _SHOW_NETWORKS_REQUEST = b'show-networks\n'
 _request_socket = None
 
 
+class InstanceLockError(Exception):
+    """The instance lock could not be created, so uniqueness cannot be ensured."""
+
+
 def _session_user():
     """Return the desktop user, even when running under sudo."""
     return (
@@ -111,22 +115,33 @@ def acquire_instance_lock():
 
     Returns:
         int or None: the locked pid file descriptor, which must stay open
-            for the life of the process (-1 when no lock file could be
-            created at all), or None when another tray already holds it.
+            for the life of the process, or None when another tray already
+            holds it.
+
+    Raises:
+        InstanceLockError: the pid file could not be created, opened or
+            written. Starting anyway would allow duplicate trays, so the
+            caller must not start one.
     """
+    path = pid_file_path()
     try:
-        fd = _open_pid_file(pid_file_path())
-    except OSError:
-        # Cannot create the lock (read-only filesystem, odd permissions):
-        # do not stop the tray from starting over it.
-        return -1
+        fd = _open_pid_file(path)
+    except OSError as err:
+        raise InstanceLockError(f'cannot open {path}: {err.strerror or err}') from err
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    except BlockingIOError:
         os.close(fd)
         return None
-    os.ftruncate(fd, 0)
-    os.write(fd, f'{os.getpid()}\n'.encode('ascii'))
+    except OSError as err:
+        os.close(fd)
+        raise InstanceLockError(f'cannot lock {path}: {err.strerror or err}') from err
+    try:
+        os.ftruncate(fd, 0)
+        os.write(fd, f'{os.getpid()}\n'.encode('ascii'))
+    except OSError as err:
+        os.close(fd)
+        raise InstanceLockError(f'cannot write {path}: {err.strerror or err}') from err
     _create_request_socket()
     return fd
 

@@ -6,10 +6,11 @@ import shutil
 import signal
 import sys
 from NetworkMgr.instance import (
+    InstanceLockError,
     acquire_instance_lock,
     ask_running_instance_to_show_networks,
 )
-from NetworkMgr.logger import set_verbose, log_info
+from NetworkMgr.logger import set_verbose, log_error, log_info
 from NetworkMgr.tray_backend import VALID_BACKENDS
 from NetworkMgr.trayicon import TrayIcon
 
@@ -43,6 +44,37 @@ def _ensure_root(args):
             )
         except OSError:
             pass
+
+
+def _report_lock_failure(err):
+    """Explain why the tray did not start.
+
+    The tray usually starts from XDG autostart with no terminal, so the
+    error is also shown in a dialog when a display is available.
+    """
+    message = (
+        'NetworkMgr did not start because it could not create its '
+        f'instance lock ({err}). Starting without it could run several '
+        'NetworkMgr icons at once.'
+    )
+    # log_error() prints only in verbose mode; this must always be seen.
+    print(f'networkmgr: {message}', file=sys.stderr)
+    log_error(message)
+    try:
+        import gi  # pylint: disable=import-outside-toplevel
+        gi.require_version('Gtk', '3.0')
+        from gi.repository import Gtk  # pylint: disable=import-outside-toplevel
+        if Gtk.init_check()[0]:
+            dialog = Gtk.MessageDialog(
+                None, 0, Gtk.MessageType.ERROR, Gtk.ButtonsType.CLOSE,
+                'NetworkMgr could not start',
+            )
+            dialog.set_title('NetworkMgr')
+            dialog.format_secondary_text(message)
+            dialog.run()
+            dialog.destroy()
+    except (ImportError, ValueError):
+        pass
 
 
 def main():
@@ -88,7 +120,11 @@ def main():
         log_info('Verbose mode enabled. Network and VPN connection events will be logged here.')
 
     # One tray per user and display (see NetworkMgr.instance).
-    instance_lock = acquire_instance_lock()
+    try:
+        instance_lock = acquire_instance_lock()
+    except InstanceLockError as err:
+        _report_lock_failure(err)
+        sys.exit(1)
     if instance_lock is None:
         if args.show_networks:
             if ask_running_instance_to_show_networks():
