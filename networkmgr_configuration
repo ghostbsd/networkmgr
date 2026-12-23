@@ -143,36 +143,36 @@ def ensure_networkmgr_tray_running():
     if is_networkmgr_tray_running():
         return
 
-    tray_bin = None
-    script_dir = os.path.dirname(os.path.realpath(__file__))
-    candidates = (
-        '/usr/local/bin/networkmgr',
-        shutil.which('networkmgr'),
-        os.path.join(script_dir, 'networkmgr')
-    )
-    for path in candidates:
-        if path and os.path.isfile(path) and os.access(path, os.X_OK):
-            tray_bin = path
-            break
-
-    if not tray_bin:
+    # Only the installed tray, at its fixed path: this runs as root, so the
+    # binary is never resolved through PATH or the script's directory, and
+    # each command below is a literal list.
+    tray_bin = '/usr/local/bin/networkmgr'
+    if not (os.path.isfile(tray_bin) and os.access(tray_bin, os.X_OK)):
         return
 
-    cmd = [tray_bin]
-    if any(arg in sys.argv for arg in ('--verbose', '-v')):
-        cmd.append('--verbose')
-    if os.geteuid() != 0:
-        cmd = ['sudo'] + cmd
-
+    verbose = any(arg in sys.argv for arg in ('--verbose', '-v'))
+    detached = {
+        'stdout': subprocess.DEVNULL,
+        'stderr': subprocess.DEVNULL,
+        'stdin': subprocess.DEVNULL,
+        'start_new_session': True,
+        'close_fds': True,
+    }
     try:
-        subprocess.Popen(
-            cmd,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            stdin=subprocess.DEVNULL,
-            start_new_session=True,
-            close_fds=True
-        )
+        if os.geteuid() == 0:
+            if verbose:
+                subprocess.Popen(['/usr/local/bin/networkmgr', '--verbose'], **detached)
+            else:
+                subprocess.Popen(['/usr/local/bin/networkmgr'], **detached)
+        elif verbose:
+            subprocess.Popen(
+                ['/usr/local/bin/sudo', '/usr/local/bin/networkmgr', '--verbose'],
+                **detached
+            )
+        else:
+            subprocess.Popen(
+                ['/usr/local/bin/sudo', '/usr/local/bin/networkmgr'], **detached
+            )
     except OSError:
         pass
 
