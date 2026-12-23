@@ -312,6 +312,10 @@ class TrayIcon:
         if verbose:
             set_verbose(True)
         self.cardinfo = None
+        # update_info() ordering: see its docstring.
+        self._refresh_lock = threading.Lock()
+        self._refresh_started = 0
+        self._refresh_applied = 0
         self.wifi_window = None
         self._show_networks_on_start = show_networks
         # Base icon name -> padlocked PNG path (or the fallback icon name).
@@ -1330,9 +1334,19 @@ class TrayIcon:
         The refresh-tick path: only the default-route interface, whether it
         is up, and its signal. The menu's data is collected on menu open.
 
-        No lock. tray_state() builds the whole dict before it is assigned,
-        so a reader sees the old one or the new one, never a half-built one.
+        Called from several threads (the 30 s loop, the routing-socket
+        watcher, connection workers, and the GTK thread after user actions),
+        so refreshes can overlap. Each one takes a sequence number before it
+        reads anything, and its snapshot is dropped if a refresh that started
+        later has already been applied: an older read finishing last must not
+        replace newer state. The lock only guards the counter and the swap;
+        the reads run outside it, so the GTK thread never waits on them.
+        tray_state() builds the whole dict before it is assigned, so readers
+        see the old one or the new one, never a half-built one.
         """
+        with self._refresh_lock:
+            self._refresh_started += 1
+            seq = self._refresh_started
         state = tray_state()
         vpn = vpn_connected()
         if vpn is None:
@@ -1342,7 +1356,12 @@ class TrayIcon:
         state['vpn'] = vpn
         if state['vpn']:
             state['tooltip'] = f"{state.get('tooltip', '')}\n{_('VPN connected')}".strip()
-        self.traystate = state
+        with self._refresh_lock:
+            if seq < self._refresh_applied:
+                log_debug(f'[Tray] Dropping refresh #{seq}: #{self._refresh_applied} is newer')
+                return
+            self._refresh_applied = seq
+            self.traystate = state
         GLib.idle_add(self.update_tray)
 
     def update_tray(self):
