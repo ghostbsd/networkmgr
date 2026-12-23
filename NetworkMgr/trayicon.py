@@ -8,6 +8,7 @@ icons, and the background thread that refreshes all of it. Every system
 call it makes goes through NetworkMgr.net_api or NetworkMgr.wg_api.
 """
 
+import errno
 import gettext
 import os
 import socket
@@ -193,6 +194,11 @@ _RTF_GATEWAY = 0x2
 # Quiet time after the last routing message before the tray refreshes, so
 # a burst (netif stop, dhclient, route add) costs a single refresh.
 _ROUTE_SETTLE_SECONDS = 0.7
+# Consecutive receive errors after which the watcher gives up and the tray
+# relies on the 30 s poll alone; the wait between errors doubles up to the
+# cap so a failing socket can never spin.
+_ROUTE_MAX_ERRORS = 10
+_ROUTE_BACKOFF_MAX_SECONDS = 5.0
 
 # Pixel size the padlocked tray icons are rendered at; the panel scales.
 _VPN_ICON_SIZE = 64
@@ -1375,11 +1381,26 @@ class TrayIcon:
                 self.update_info()
 
         threading.Thread(target=_settle, daemon=True).start()
+        errors = 0
         while True:
             try:
                 msg = sock.recv(4096)
-            except OSError:
+            except OSError as err:
+                errors += 1
+                if err.errno == errno.ENOBUFS:
+                    # The socket buffer overflowed and messages were
+                    # dropped; one of them may have been the change.
+                    changed.set()
+                if errors >= _ROUTE_MAX_ERRORS:
+                    log_warning(
+                        f'[Tray] Routing socket keeps failing ({err}); '
+                        'falling back to the 30 s refresh'
+                    )
+                    sock.close()
+                    return
+                sleep(min(0.1 * 2 ** (errors - 1), _ROUTE_BACKOFF_MAX_SECONDS))
                 continue
+            errors = 0
             if len(msg) < 12:
                 continue
             msg_type = msg[3]
