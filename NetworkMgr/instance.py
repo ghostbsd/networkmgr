@@ -54,6 +54,15 @@ def _session_display():
     ).strip()
 
 
+def session_name():
+    """Return a file-name-safe ``<user>-<display>`` tag for this session.
+
+    Shared by everything that must be separate per tray instance: the pid
+    file and request socket here, and the tray's rendered VPN icons.
+    """
+    return _SAFE_CHARS.sub('_', f'{_session_user()}-{_session_display()}')
+
+
 def pid_file_path():
     """Return the pid file path for the current user and display.
 
@@ -61,7 +70,7 @@ def pid_file_path():
     /var/run, which only root can write to. A non-root development run
     falls back to XDG_RUNTIME_DIR or the system temporary directory.
     """
-    name = _SAFE_CHARS.sub('_', f'{_session_user()}-{_session_display()}')
+    name = session_name()
     if os.geteuid() == 0 and os.access(_SYSTEM_RUN_DIR, os.W_OK):
         run_dir = _SYSTEM_RUN_DIR
     else:

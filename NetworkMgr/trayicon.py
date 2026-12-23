@@ -53,7 +53,7 @@ from NetworkMgr.net_api import (
     save_eap_network
 )
 from NetworkMgr.configuration import open_configuration, open_network_settings
-from NetworkMgr.instance import serve_requests
+from NetworkMgr.instance import serve_requests, session_name
 from NetworkMgr.wifi_window import WifiNetworksWindow, raise_window
 
 from NetworkMgr.wg_api import (
@@ -207,11 +207,27 @@ _VPN_FALLBACK_ICON = 'network-vpn'
 
 
 def _vpn_icon_dir():
-    """Directory for the padlocked icons, readable by the panel process."""
+    """Directory for this session's padlocked icons, readable by the panel.
+
+    One directory per user and display (the same tag as the instance lock),
+    so root-run trays of different sessions, possibly with different icon
+    themes, never overwrite each other's icons.
+    """
     if os.geteuid() == 0 and os.access('/var/run', os.W_OK):
-        return '/var/run/networkmgr-icons'
-    base = os.environ.get('XDG_RUNTIME_DIR') or tempfile.gettempdir()
-    return os.path.join(base, f'networkmgr-icons-{os.getuid()}')
+        base = '/var/run/networkmgr-icons'
+    else:
+        base = os.path.join(
+            os.environ.get('XDG_RUNTIME_DIR') or tempfile.gettempdir(),
+            f'networkmgr-icons-{os.getuid()}',
+        )
+    return os.path.join(base, session_name())
+
+
+def _icon_theme_tag():
+    """File-name-safe name of the current icon theme."""
+    settings = Gtk.Settings.get_default()
+    theme = settings.props.gtk_icon_theme_name if settings is not None else ''
+    return ''.join(c if c.isalnum() or c in '-_.' else '_' for c in (theme or 'default'))
 
 
 def _render_vpn_icon(base_name, path):
@@ -318,7 +334,8 @@ class TrayIcon:
         self._refresh_applied = 0
         self.wifi_window = None
         self._show_networks_on_start = show_networks
-        # Base icon name -> padlocked PNG path (or the fallback icon name).
+        # (icon theme, base icon name) -> padlocked PNG path, or the
+        # fallback icon name.
         self._vpn_icons = {}
         self.tray_backend = create_tray_backend(
             self.build_menu, preferred=tray_backend
@@ -1551,12 +1568,17 @@ class TrayIcon:
             str: the path of a PNG with the padlock drawn over the current
                 icon, or the theme's VPN key icon if it cannot be drawn.
         """
-        cached = self._vpn_icons.get(base_name)
+        # Keyed and named by theme too: after a theme change the padlock is
+        # drawn over the new theme's icon, under a new file name, so the
+        # panel cannot keep showing a cached copy of the old one.
+        theme = _icon_theme_tag()
+        key = (theme, base_name)
+        cached = self._vpn_icons.get(key)
         if cached and (cached == _VPN_FALLBACK_ICON or os.path.isfile(cached)):
             return cached
-        path = os.path.join(_vpn_icon_dir(), f'{base_name}-vpn.png')
+        path = os.path.join(_vpn_icon_dir(), f'{theme}-{base_name}-vpn.png')
         result = path if _render_vpn_icon(base_name, path) else _VPN_FALLBACK_ICON
-        self._vpn_icons[base_name] = result
+        self._vpn_icons[key] = result
         return result
 
     def run(self):
