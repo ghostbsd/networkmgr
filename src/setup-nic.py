@@ -4,8 +4,9 @@
 
 Invoked by /usr/local/etc/devd/networkmgr.conf with the interface or device
 name as its only argument. Declares the interface in rc.conf if it is not
-declared yet, installs or tops up /etc/wpa_supplicant.conf for a wireless
-device, and brings the interface up through /etc/pccard_ether. Wireless
+declared yet, with DHCP for IPv4 and SLAAC for IPv6, installs or tops up
+/etc/wpa_supplicant.conf for a wireless device, and brings the interface up
+through /etc/pccard_ether. Wireless
 children are then marked up with ifconfig, since wpa_supplicant leaves them
 down when it has no network to join.
 """
@@ -130,6 +131,8 @@ if re.search(WIFI_DRIVER_REGEX, nic):
             if f'wlan{wlan_number}' not in RC_CONF_CONTENT:
                 run(['sysrc', f'wlans_{nic}=wlan{wlan_number}'], check=False)
                 run(['sysrc', f'ifconfig_wlan{wlan_number}=WPA DHCP'], check=False)
+                run(['sysrc', f'ifconfig_wlan{wlan_number}_ipv6=inet6 accept_rtadv'],
+                    check=False)
                 break
         run(['/etc/pccard_ether', nic, 'startchildren'], check=False)
         # On the first setup wlan is down
@@ -139,4 +142,6 @@ if re.search(WIFI_DRIVER_REGEX, nic):
 else:
     if f'ifconfig_{nic}=' not in RC_CONF_CONTENT:
         run(['sysrc', f'ifconfig_{nic}=DHCP'], check=False)
+        if f'ifconfig_{nic}_ipv6=' not in RC_CONF_CONTENT:
+            run(['sysrc', f'ifconfig_{nic}_ipv6=inet6 accept_rtadv'], check=False)
     run(['/etc/pccard_ether', nic, 'start'], check=False)
