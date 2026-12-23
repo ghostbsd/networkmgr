@@ -27,6 +27,11 @@ _ = gettext.gettext
 
 # How often the list is rescanned while the window is open.
 REFRESH_SECONDS = 10
+# A refresh worker still running after this long is abandoned, so a hung
+# command can never leave the window stuck. The commands it runs are bounded
+# themselves (net_api._QUERY_TIMEOUT, wpa_cli's timeout); this is the
+# backstop.
+WORKER_TIMEOUT_SECONDS = 30
 
 # ListStore columns.
 COL_SSID, COL_SIGNAL_TEXT, COL_SECURITY, COL_STATUS, COL_SIGNAL, COL_NETWORK = range(6)
@@ -109,6 +114,10 @@ class WifiNetworksWindow(Gtk.Window):
         # A refresh asked for while one was running: None, or whether it
         # wanted a fresh scan. Serviced when the running one finishes.
         self._pending_refresh = None
+        # Generation of the running refresh. A worker whose generation is no
+        # longer current (it was abandoned by the watchdog) is ignored.
+        self._refresh_gen = 0
+        self._watchdog_id = None
         self._connecting_ssid = None
         self._refreshing = False
         self._timer_id = None
@@ -215,12 +224,18 @@ class WifiNetworksWindow(Gtk.Window):
             self._pending_refresh = bool(self._pending_refresh) or scan
             return
         self._refreshing = True
+        self._refresh_gen += 1
+        gen = self._refresh_gen
+        self._watchdog_id = GLib.timeout_add_seconds(
+            WORKER_TIMEOUT_SECONDS, self._on_refresh_timeout, gen
+        )
         card = self._selected_card()
 
         def _worker():
             cards = {}
             results = {}
             target = None
+            error = None
             try:
                 info = network_dictionary()
                 cards = {
@@ -232,8 +247,10 @@ class WifiNetworksWindow(Gtk.Window):
                     if scan:
                         request_scan(target)
                     results = scan_networks(target)
+            except Exception as err:  # pylint: disable=broad-except
+                error = str(err) or err.__class__.__name__
             finally:
-                GLib.idle_add(self._apply_refresh, cards, results, target)
+                GLib.idle_add(self._apply_refresh, gen, cards, results, target, error)
 
         threading.Thread(target=_worker, daemon=True).start()
 
@@ -246,16 +263,54 @@ class WifiNetworksWindow(Gtk.Window):
         self.refresh(scan=not self._busy())
         return True
 
-    def _apply_refresh(self, cards, results, scan_card):
+    def _end_refresh(self):
+        self._refreshing = False
+        if self._watchdog_id is not None:
+            GLib.source_remove(self._watchdog_id)
+            self._watchdog_id = None
+
+    def _service_pending(self):
+        pending = self._pending_refresh
+        self._pending_refresh = None
+        if pending is not None:
+            self.refresh(scan=pending)
+
+    def _on_refresh_timeout(self, gen):
+        """Abandon a refresh worker that has not finished in time."""
+        self._watchdog_id = None
+        if self._destroyed or gen != self._refresh_gen or not self._refreshing:
+            return False
+        # Its result, if it ever comes, is now stale and will be ignored.
+        self._refresh_gen += 1
+        self._refreshing = False
+        self.status_label.set_text(
+            _("Reading the Wi-Fi state timed out. Trying again shortly...")
+        )
+        self._service_pending()
+        return False
+
+    def _apply_refresh(self, gen, cards, results, scan_card, error=None):
         """Show a worker's results, if they still match the selection.
 
         Args:
+            gen (int): the refresh generation the worker belongs to.
             cards (dict): Wi-Fi interfaces and their state.
             results (dict): scan results read from ``scan_card``.
             scan_card (str or None): the interface the worker scanned.
+            error (str or None): why the worker failed, if it did.
         """
-        self._refreshing = False
+        if gen != self._refresh_gen:
+            # Abandoned by the watchdog; a newer refresh owns the window.
+            return False
+        self._end_refresh()
         if self._destroyed:
+            return False
+        if error is not None:
+            # Keep what is shown; say the refresh failed. The timer retries.
+            self.status_label.set_text(
+                _("Could not read the Wi-Fi state: %s") % error
+            )
+            self._service_pending()
             return False
         self._cards = cards
         self._populate_cards()
@@ -473,6 +528,9 @@ class WifiNetworksWindow(Gtk.Window):
 
     def _on_destroy(self, _widget):
         self._destroyed = True
+        if self._watchdog_id is not None:
+            GLib.source_remove(self._watchdog_id)
+            self._watchdog_id = None
         if self._timer_id is not None:
             GLib.source_remove(self._timer_id)
             self._timer_id = None
