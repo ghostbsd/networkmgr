@@ -32,6 +32,11 @@ REFRESH_SECONDS = 10
 # themselves (net_api._QUERY_TIMEOUT, wpa_cli's timeout); this is the
 # backstop.
 WORKER_TIMEOUT_SECONDS = 30
+# A requested scan takes a few seconds to complete, and reading the scan
+# table right after asking returns the previous results. The table is read
+# right away (instant feedback) and again at these delays, without asking
+# for another scan, so the new access points show up as the scan finishes.
+SCAN_FOLLOWUP_MS = (2500, 6000)
 
 # ListStore columns.
 COL_SSID, COL_SIGNAL_TEXT, COL_SECURITY, COL_STATUS, COL_SIGNAL, COL_NETWORK = range(6)
@@ -118,6 +123,11 @@ class WifiNetworksWindow(Gtk.Window):
         # longer current (it was abandoned by the watchdog) is ignored.
         self._refresh_gen = 0
         self._watchdog_id = None
+        # Pending re-reads of the scan table after a requested scan, and
+        # whether that scan may still be running (an empty list then means
+        # "not found yet", not "no networks").
+        self._followup_ids = []
+        self._awaiting_scan = False
         self._connecting_ssid = None
         self._refreshing = False
         self._timer_id = None
@@ -230,6 +240,7 @@ class WifiNetworksWindow(Gtk.Window):
             WORKER_TIMEOUT_SECONDS, self._on_refresh_timeout, gen
         )
         card = self._selected_card()
+        scanned = {'requested': False}
 
         def _worker():
             cards = {}
@@ -245,12 +256,13 @@ class WifiNetworksWindow(Gtk.Window):
                 target = card if card in cards else next(iter(sorted(cards)), None)
                 if target and cards[target]['state'].get('connection') != 'Disabled':
                     if scan:
-                        request_scan(target)
+                        scanned['requested'] = bool(request_scan(target))
                     results = scan_networks(target)
             except Exception as err:  # pylint: disable=broad-except
                 error = str(err) or err.__class__.__name__
             finally:
-                GLib.idle_add(self._apply_refresh, gen, cards, results, target, error)
+                GLib.idle_add(self._apply_refresh, gen, cards, results, target,
+                              error, scanned['requested'])
 
         threading.Thread(target=_worker, daemon=True).start()
 
@@ -289,7 +301,32 @@ class WifiNetworksWindow(Gtk.Window):
         self._service_pending()
         return False
 
-    def _apply_refresh(self, gen, cards, results, scan_card, error=None):
+    def _cancel_followups(self):
+        for source_id in self._followup_ids:
+            GLib.source_remove(source_id)
+        self._followup_ids = []
+
+    def _schedule_scan_followups(self):
+        """Re-read the scan table while the scan just requested completes."""
+        self._cancel_followups()
+        self._awaiting_scan = True
+        last = len(SCAN_FOLLOWUP_MS) - 1
+
+        def _followup(index):
+            self._followup_ids = self._followup_ids[1:]
+            if index == last:
+                # After this read an empty list really means no networks.
+                self._awaiting_scan = False
+            self.refresh(scan=False)
+            return False
+
+        self._followup_ids = [
+            GLib.timeout_add(delay, _followup, index)
+            for index, delay in enumerate(SCAN_FOLLOWUP_MS)
+        ]
+
+    def _apply_refresh(self, gen, cards, results, scan_card, error=None,
+                       scan_requested=False):
         """Show a worker's results, if they still match the selection.
 
         Args:
@@ -298,6 +335,8 @@ class WifiNetworksWindow(Gtk.Window):
             results (dict): scan results read from ``scan_card``.
             scan_card (str or None): the interface the worker scanned.
             error (str or None): why the worker failed, if it did.
+            scan_requested (bool): the worker asked for a fresh scan, whose
+                results are not in ``results`` yet.
         """
         if gen != self._refresh_gen:
             # Abandoned by the watchdog; a newer refresh owns the window.
@@ -322,6 +361,8 @@ class WifiNetworksWindow(Gtk.Window):
             # Results for another adapter: never show them as this one's.
             self._scan = {}
             self._scan_card = None
+        if scan_requested and scan_card is not None and scan_card == selected:
+            self._schedule_scan_followups()
         self._populate_networks()
         pending = self._pending_refresh
         self._pending_refresh = None
@@ -426,7 +467,10 @@ class WifiNetworksWindow(Gtk.Window):
                 select_iter = row
 
         if connection != 'Disabled' and not networks:
-            self.store.append([_("No networks found"), '', '', '', 0, None])
+            if self._awaiting_scan:
+                self.store.append([_("Scanning..."), '', '', '', 0, None])
+            else:
+                self.store.append([_("No networks found"), '', '', '', 0, None])
 
         if select_iter is not None:
             self.tree.get_selection().select_iter(select_iter)
@@ -528,6 +572,7 @@ class WifiNetworksWindow(Gtk.Window):
 
     def _on_destroy(self, _widget):
         self._destroyed = True
+        self._cancel_followups()
         if self._watchdog_id is not None:
             GLib.source_remove(self._watchdog_id)
             self._watchdog_id = None
