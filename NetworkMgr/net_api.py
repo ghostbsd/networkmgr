@@ -294,6 +294,83 @@ def default_card():
     return None
 
 
+# Tunnel and virtual interfaces a VPN can put the default route on. They
+# say nothing about the physical link (cable or Wi-Fi) the tray icon shows.
+# Prefix plus unit number only, so a physical driver such as nge(4) or
+# tap-like names of real NICs are not mistaken for tunnels.
+_TUNNEL_IF_RE = re.compile(
+    r'^(?:(?:lo|tun|tap|wg|ovpn|ipsec|ng|gif|gre|ppp|enc|bridge|epair)\d+[a-z]?|vm-.+)$'
+)
+
+
+def _is_tunnel_interface(name):
+    return bool(_TUNNEL_IF_RE.match(name or ''))
+
+
+def _physical_route_card(netstat_text):
+    """
+    Pick the physical interface from an IPv4 `netstat -rn` listing.
+
+    Args:
+        netstat_text (str): output of `netstat -rn -f inet`.
+
+    Returns:
+        str or None: the default route's interface when it is physical.
+            When a VPN tunnel holds the default route, the physical
+            interface behind it: the one carrying a gateway host route
+            (the route to the VPN server), else any gateway route. None
+            when the listing names no physical interface.
+    """
+    default = None
+    host_gateway = None
+    gateway = None
+    for line in netstat_text.splitlines():
+        fields = line.split()
+        if len(fields) < 4 or fields[0] == 'Destination':
+            continue
+        netif = fields[3]
+        # A default route need not have a gateway (`-iface`, wg-quick).
+        if fields[0] == 'default' and default is None:
+            default = netif
+        if 'G' not in fields[2] or _is_tunnel_interface(netif):
+            continue
+        if 'H' in fields[2] and host_gateway is None:
+            host_gateway = netif
+        if gateway is None:
+            gateway = netif
+    if default is not None and not _is_tunnel_interface(default):
+        return default
+    return host_gateway or gateway
+
+
+def physical_default_card():
+    """
+    Return the physical interface traffic leaves through, VPN or not.
+
+    default_card() names whatever holds the default route, which is a
+    tunnel (tun0, wg0, ng0...) when a full-tunnel VPN replaces the default
+    route. The tray icon must show the link underneath, so this looks past
+    the tunnel; with no gateway route on a physical interface it falls back
+    to the first managed interface that is up with an IPv4 address.
+
+    Returns:
+        str or None: the interface name, or None when nothing is connected.
+    """
+    card = _physical_route_card(
+        _run('netstat', '-rn', '-f', 'inet', timeout=_QUERY_TIMEOUT).stdout
+    )
+    if card is not None:
+        return card
+    if default_card() is None:
+        return None
+    snapshot = ifconfig_snapshot()
+    for nic in nics_list(snapshot):
+        text = snapshot.get(nic, '')
+        if not _is_disabled(text) and _inet_line(text):
+            return nic
+    return None
+
+
 def _is_disabled(ifconfig_text):
     """
     Report whether an interface has been administratively downed.
@@ -624,8 +701,12 @@ def tray_state():
             _wireless_state or _wired_state reports it, 'ssid' and 'signal'
             filled in for a connected wireless card, and 'tooltip' ready to
             display.
+
+    The card is the physical one (physical_default_card): with a
+    full-tunnel VPN holding the default route the icon still shows the
+    cable or Wi-Fi underneath, and the padlock marks the VPN.
     """
-    card = default_card()
+    card = physical_default_card()
     if card is None:
         return {'card': None, 'kind': None, 'connection': 'Disconnected',
                 'ssid': None, 'signal': None,
