@@ -16,6 +16,9 @@ if os.geteuid() != 0:
         pass
 
 
+from NetworkMgr.instance import running_instance_pid  # noqa: E402
+
+
 def _is_networkmgr_tray_cmd(cmd):
     """Return True if command string is executing networkmgr as the main script."""
     if not cmd or 'networkmgr_configuration' in cmd:
@@ -74,6 +77,10 @@ def _get_process_env(pid):
 
 def is_networkmgr_tray_running():
     """Return True if the NetworkMgr tray daemon is running for the current session/user."""
+    # The tray holds a per-session lock (NetworkMgr.instance). The process
+    # scan below still catches a tray started by an older version.
+    if running_instance_pid(wait=0) is not None:
+        return True
     current_pid = os.getpid()
     current_display = os.environ.get('DISPLAY', '').strip()
     current_user = (

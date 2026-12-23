@@ -4,10 +4,11 @@ auto-switch - is used to automatically switch the default interface go down.
 """
 
 from fnmatch import fnmatchcase
+import ipaddress
 import os
 import sys
 import re
-from subprocess import run, PIPE
+from subprocess import run, PIPE, DEVNULL
 
 
 def _unmanaged_patterns():
@@ -34,6 +35,56 @@ def _unmanaged_patterns():
 
 def _is_unmanaged(iface, patterns):
     return any(fnmatchcase(iface, pat) for pat in patterns)
+
+
+def _lease_router(iface, current_ip):
+    """Return the router from iface's current dhclient lease, or None.
+
+    Only a lease whose fixed-address is the address the interface holds
+    right now is trusted, so a stale lease never installs a wrong route.
+    """
+    try:
+        with open(f'/var/db/dhclient.leases.{iface}', 'r',
+                  encoding='utf-8', errors='replace') as fh:
+            text = fh.read()
+    except OSError:
+        return None
+    router = None
+    for block in re.findall(r'lease\s*\{(.*?)\}', text, re.S):
+        address = re.search(r'fixed-address\s+([0-9.]+)\s*;', block)
+        routers = re.search(r'option\s+routers\s+([0-9., ]+)\s*;', block)
+        if not address or not routers or address.group(1) != current_ip:
+            continue
+        candidate = routers.group(1).split(',')[0].strip()
+        try:
+            ipaddress.IPv4Address(candidate)
+        except ValueError:
+            continue
+        router = candidate  # the last matching block is the newest
+    return router
+
+
+def _switch_default_route(iface, ifconfig_text):
+    """Point the default route at iface's DHCP router without restarting dhclient.
+
+    Restarting dhclient renegotiates the lease, which leaves the machine
+    without a default route for several seconds. The lease iface already
+    holds names the router, so the route can be installed immediately.
+
+    Returns:
+        bool: True when the default route now goes through iface.
+    """
+    inet = re.search(r'inet\s+([0-9.]+)', ifconfig_text)
+    if not inet:
+        return False
+    router = _lease_router(iface, inet.group(1))
+    if router is None:
+        return False
+    for verb in ('add', 'change'):
+        if run(['route', '-n', verb, 'default', router],
+               stdout=DEVNULL, stderr=DEVNULL, check=False).returncode == 0:
+            return True
+    return False
 
 args = sys.argv
 if len(args) != 2:
@@ -121,7 +172,8 @@ if not any(active_status):
             found_status = re.search(f"status: ({'|'.join(status_types)})", nic_ifconfig)
             found_inet = re.search(r"inet(\s|6)", nic_ifconfig)
             if found_status and found_inet:
-                run(['service', 'dhclient', 'restart', current_nic], check=False)
+                if not _switch_default_route(current_nic, nic_ifconfig):
+                    run(['service', 'dhclient', 'restart', current_nic], check=False)
                 break
     else:
         run(['service', 'routing', 'restart'], check=False)

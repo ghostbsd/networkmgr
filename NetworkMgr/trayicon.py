@@ -10,6 +10,9 @@ call it makes goes through NetworkMgr.net_api or NetworkMgr.wg_api.
 
 import gettext
 import os
+import socket
+import struct
+import tempfile
 import threading
 import _thread
 import gi
@@ -49,6 +52,8 @@ from NetworkMgr.net_api import (
     save_eap_network
 )
 from NetworkMgr.configuration import open_configuration, open_network_settings
+from NetworkMgr.instance import SHOW_NETWORKS_SIGNAL, early_request_received
+from NetworkMgr.wifi_window import WifiNetworksWindow, raise_window
 
 from NetworkMgr.wg_api import (
     WIREGUARD_NOT_INSTALLED_MSG,
@@ -95,6 +100,7 @@ from NetworkMgr.tray_backend import (
     build_dbusmenu_connection_row,
     create_tray_backend,
 )
+from NetworkMgr.vpn_state import vpn_connected
 
 gettext.bindtextdomain('NetworkMgr', '/usr/local/share/locale')
 gettext.textdomain('NetworkMgr')
@@ -168,6 +174,87 @@ def _ensure_menu_row_css():
         pass
 
 
+# Padlock drawn over the tray icon while a VPN is up. Amber with a dark
+# outline so it stays visible on both light and dark panels.
+_VPN_LOCK_SVG = b"""<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <path d="M9.5 15 V10.5 a6.5 6.5 0 0 1 13 0 V15" fill="none" stroke="#2e2e2e" stroke-width="5.2" stroke-linecap="round"/>
+  <path d="M9.5 15 V10.5 a6.5 6.5 0 0 1 13 0 V15" fill="none" stroke="#d8d8d8" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="4.5" y="13.5" width="23" height="17" rx="3" fill="#f5c211" stroke="#2e2e2e" stroke-width="2"/>
+  <circle cx="16" cy="20.5" r="2.4" fill="#2e2e2e"/>
+  <rect x="14.9" y="21.5" width="2.2" height="5" rx="1" fill="#2e2e2e"/>
+</svg>"""
+
+# Routing socket messages that can change what the tray icon shows
+# (<net/route.h>): routes added, deleted or changed, addresses added or
+# removed, and link state changes such as a cable being pulled.
+_RTM_ADD, _RTM_DELETE, _RTM_CHANGE = 0x1, 0x2, 0x3
+_RTM_NEWADDR, _RTM_DELADDR, _RTM_IFINFO = 0xc, 0xd, 0xe
+_RTF_GATEWAY = 0x2
+# Quiet time after the last routing message before the tray refreshes, so
+# a burst (netif stop, dhclient, route add) costs a single refresh.
+_ROUTE_SETTLE_SECONDS = 0.7
+
+# Pixel size the padlocked tray icons are rendered at; the panel scales.
+_VPN_ICON_SIZE = 64
+# Fallback when the padlock cannot be drawn: the theme's VPN (key) icon.
+_VPN_FALLBACK_ICON = 'network-vpn'
+
+
+def _vpn_icon_dir():
+    """Directory for the padlocked icons, readable by the panel process."""
+    if os.geteuid() == 0 and os.access('/var/run', os.W_OK):
+        return '/var/run/networkmgr-icons'
+    base = os.environ.get('XDG_RUNTIME_DIR') or tempfile.gettempdir()
+    return os.path.join(base, f'networkmgr-icons-{os.getuid()}')
+
+
+def _render_vpn_icon(base_name, path):
+    """Draw the padlock over ``base_name`` and save it as a PNG at ``path``.
+
+    Returns:
+        bool: True when the file was written.
+    """
+    theme = Gtk.IconTheme.get_default()
+    if theme is None:
+        return False
+    try:
+        base = theme.load_icon(
+            base_name, _VPN_ICON_SIZE, Gtk.IconLookupFlags.FORCE_SIZE
+        )
+        if base is None:
+            return False
+        base = base.copy()
+        if not base.get_has_alpha():
+            base = base.add_alpha(False, 0, 0, 0)
+        lock_size = int(_VPN_ICON_SIZE * 0.6)
+        loader = GdkPixbuf.PixbufLoader.new_with_type('svg')
+        loader.set_size(lock_size, lock_size)
+        loader.write(_VPN_LOCK_SVG)
+        loader.close()
+        lock = loader.get_pixbuf()
+        offset = _VPN_ICON_SIZE - lock_size
+        lock.composite(
+            base, offset, offset, lock_size, lock_size,
+            offset, offset, 1.0, 1.0, GdkPixbuf.InterpType.BILINEAR, 255
+        )
+        directory = os.path.dirname(path)
+        os.makedirs(directory, mode=0o755, exist_ok=True)
+        os.chmod(directory, 0o755)
+        fd, tmp_path = tempfile.mkstemp(suffix='.png', dir=directory)
+        os.close(fd)
+        try:
+            base.savev(tmp_path, 'png', [], [])
+            os.chmod(tmp_path, 0o644)
+            os.replace(tmp_path, path)
+        except Exception:
+            os.unlink(tmp_path)
+            raise
+        return True
+    except Exception as err:  # pylint: disable=broad-except
+        log_warning(f'[Tray] Could not draw the VPN padlock over {base_name}: {err}')
+        return False
+
+
 def _svg_icon(svg_bytes, size=16):
     """Render an inline SVG byte string into a Gtk.Image of the given pixel size."""
     try:
@@ -215,10 +302,14 @@ class TrayIcon:
         """
         Gtk.main_quit()
 
-    def __init__(self, verbose=False, tray_backend=None):
+    def __init__(self, verbose=False, tray_backend=None, show_networks=False):
         if verbose:
             set_verbose(True)
         self.cardinfo = None
+        self.wifi_window = None
+        self._show_networks_on_start = show_networks
+        # Base icon name -> padlocked PNG path (or the fallback icon name).
+        self._vpn_icons = {}
         self.tray_backend = create_tray_backend(
             self.build_menu, preferred=tray_backend
         )
@@ -612,6 +703,10 @@ class TrayIcon:
                 self.menu.append(Gtk.SeparatorMenuItem())
                 wifinum += 1
 
+        networks_item = Gtk.MenuItem(_("Wi-Fi Networks..."))
+        networks_item.connect("activate", self.show_networks_window)
+        self.menu.append(networks_item)
+
         settings_item = Gtk.MenuItem(_("Settings"))
         settings_item.connect("activate", self.open_settings_window)
         self.menu.append(settings_item)
@@ -793,7 +888,48 @@ class TrayIcon:
 
     def open_settings_window(self, _widget):
         """Open the unified NetworkManager-style Settings window."""
-        open_network_settings(on_changed=self.update_info)
+        open_network_settings(
+            on_changed=self.update_info,
+            on_show_wifi=self.show_networks_window,
+        )
+
+    def show_networks_window(self, _widget=None, parent=None):
+        """Open the Wi-Fi Networks window, or raise it if already open.
+
+        Reached from the tray menu, from the Settings window, and from a
+        second ``networkmgr --show-networks`` launch, which signals this
+        process.
+
+        Args:
+            _widget (Gtk.Widget or None): the menu item, unused.
+            parent (Gtk.Window or None): the window that asked, kept below
+                the Wi-Fi Networks window.
+
+        Returns:
+            bool: False, so GLib.idle_add does not call this again.
+        """
+        if self.wifi_window is None:
+            self.wifi_window = WifiNetworksWindow(self)
+            self.wifi_window.connect('destroy', self._on_wifi_window_destroyed)
+            self.wifi_window.show_all()
+            self.wifi_window._update_buttons()
+        if parent is not None:
+            self.wifi_window.set_transient_for(parent)
+        raise_window(self.wifi_window)
+        return False
+
+    def _on_wifi_window_destroyed(self, _window):
+        self.wifi_window = None
+
+    def _on_show_networks_signal(self):
+        """Handle the request from another launch to show the window."""
+        log_debug('[Tray] Show Wi-Fi Networks window requested by another launch')
+        self.show_networks_window()
+        return GLib.SOURCE_CONTINUE
+
+    def _notify_wifi_window(self):
+        if self.wifi_window is not None:
+            self.wifi_window.on_tray_changed()
 
     def connect_open_network(self, _widget, ssid, wifi_card):
         """
@@ -1192,7 +1328,11 @@ class TrayIcon:
         No lock. tray_state() builds the whole dict before it is assigned,
         so a reader sees the old one or the new one, never a half-built one.
         """
-        self.traystate = tray_state()
+        state = tray_state()
+        state['vpn'] = vpn_connected()
+        if state['vpn']:
+            state['tooltip'] = f"{state.get('tooltip', '')}\n{_('VPN connected')}".strip()
+        self.traystate = state
         GLib.idle_add(self.update_tray)
 
     def update_tray(self):
@@ -1203,9 +1343,54 @@ class TrayIcon:
         """
         self.update_tray_icon()
         self.tray_backend.set_tooltip(self.traystate['tooltip'])
+        self._notify_wifi_window()
         if self.tray_backend.uses_attached_menu:
             self.tray_backend.set_menu(self.build_menu(request_scan=False))
         return False
+
+    def _watch_routing_socket(self):
+        """Refresh the tray as soon as the kernel reports a network change.
+
+        The 30 second loop below only catches passive change. Pulling the
+        cable while Wi-Fi is also up moves the default route in about a
+        second, and the icon should follow then, not up to 30 s later.
+        Reading the routing socket needs no privileges. Systems without
+        AF_ROUTE (Linux) keep the polling alone.
+        """
+        try:
+            sock = socket.socket(socket.AF_ROUTE, socket.SOCK_RAW, 0)
+        except (AttributeError, OSError) as err:
+            log_debug(f'[Tray] Routing socket unavailable, polling only: {err}')
+            return
+        changed = threading.Event()
+
+        def _settle():
+            while True:
+                changed.wait()
+                # Wait for the burst to end: every new message restarts it.
+                while True:
+                    changed.clear()
+                    if not changed.wait(_ROUTE_SETTLE_SECONDS):
+                        break
+                log_debug('[Tray] Network change reported by the kernel; refreshing')
+                self.update_info()
+
+        threading.Thread(target=_settle, daemon=True).start()
+        while True:
+            try:
+                msg = sock.recv(4096)
+            except OSError:
+                continue
+            if len(msg) < 12:
+                continue
+            msg_type = msg[3]
+            if msg_type in (_RTM_ADD, _RTM_DELETE, _RTM_CHANGE):
+                # rtm_flags: ARP and other host entries are not gateways.
+                flags = struct.unpack_from('=i', msg, 8)[0]
+                if flags & _RTF_GATEWAY:
+                    changed.set()
+            elif msg_type in (_RTM_NEWADDR, _RTM_DELADDR, _RTM_IFINFO):
+                changed.set()
 
     def update_tray_loop(self):
         """Refresh the tray for the life of the app.
@@ -1240,6 +1425,7 @@ class TrayIcon:
             return False
         self.connecting = True
         self.connect_frame = 0
+        self._notify_wifi_window()
         # 300 ms a frame: slow enough to read as deliberate, fast enough to
         # look busy.
         GLib.timeout_add(300, self.next_animation_frame)
@@ -1310,7 +1496,24 @@ class TrayIcon:
                 icon_name = self.signal_icon_name(wifi_state, '')
             else:
                 icon_name = 'nm-no-connection'
+        if self.traystate.get('vpn') and icon_name != 'nm-no-connection':
+            icon_name = self._vpn_icon(icon_name)
         self.tray_backend.set_icon(icon_name, self.traystate.get('tooltip', ''))
+
+    def _vpn_icon(self, base_name):
+        """Return the padlocked version of ``base_name`` for a VPN.
+
+        Returns:
+            str: the path of a PNG with the padlock drawn over the current
+                icon, or the theme's VPN key icon if it cannot be drawn.
+        """
+        cached = self._vpn_icons.get(base_name)
+        if cached and (cached == _VPN_FALLBACK_ICON or os.path.isfile(cached)):
+            return cached
+        path = os.path.join(_vpn_icon_dir(), f'{base_name}-vpn.png')
+        result = path if _render_vpn_icon(base_name, path) else _VPN_FALLBACK_ICON
+        self._vpn_icons[base_name] = result
+        return result
 
     def run(self):
         """Start the background refresh thread and hand control to GTK.
@@ -1322,6 +1525,16 @@ class TrayIcon:
         self.thr = threading.Thread(target=self.update_tray_loop)
         self.thr.daemon = True
         self.thr.start()
+        threading.Thread(target=self._watch_routing_socket, daemon=True).start()
+        # A second launch asks this one to show the Wi-Fi Networks window
+        # (see NetworkMgr.instance). GLib's handler replaces the provisional
+        # Python one the networkmgr script installs before taking the lock.
+        GLib.unix_signal_add(
+            GLib.PRIORITY_DEFAULT, SHOW_NETWORKS_SIGNAL,
+            self._on_show_networks_signal
+        )
+        if self._show_networks_on_start or early_request_received():
+            GLib.idle_add(self.show_networks_window)
         Gtk.main()
 
     def _set_dialog_loading(self, state, loading, status_text=''):
