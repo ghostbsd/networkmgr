@@ -1334,7 +1334,12 @@ class TrayIcon:
         so a reader sees the old one or the new one, never a half-built one.
         """
         state = tray_state()
-        state['vpn'] = vpn_connected()
+        vpn = vpn_connected()
+        if vpn is None:
+            # A probe timed out: keep the last known VPN state rather than
+            # flicker the padlock off for one refresh.
+            vpn = bool(self.traystate.get('vpn'))
+        state['vpn'] = vpn
         if state['vpn']:
             state['tooltip'] = f"{state.get('tooltip', '')}\n{_('VPN connected')}".strip()
         self.traystate = state

@@ -21,13 +21,16 @@ import sys
 import tempfile
 import threading
 from platform import system
-from subprocess import DEVNULL, PIPE, run
+from subprocess import DEVNULL, PIPE, TimeoutExpired, run
 from time import sleep
 
 from NetworkMgr.logger import log_debug, log_info, log_warning, log_error
 
 PREFIX = '/usr/local' if system() in ('FreeBSD', 'MidnightBSD', 'DragonFly') else sys.prefix
 OPENVPN_CONFIG_PATH = f'{PREFIX}/etc/openvpn/'
+# Bound for the quick status probes (ps, pgrep) so a hung command cannot
+# stall the tray refresh or the menu.
+_PROBE_TIMEOUT = 5
 OPENVPN_CERTS_PATH = f'{PREFIX}/etc/openvpn/certs/'
 OPENVPN_PID_DIR = '/var/run'
 
@@ -1340,11 +1343,12 @@ def _pid_is_alive(pid, expected_comm='openvpn'):
             stderr=DEVNULL,
             text=True,
             check=False,
+            timeout=_PROBE_TIMEOUT,
         )
         comm = (res.stdout or '').strip().lower()
         if comm:
             return expected_comm.lower() in comm
-    except OSError:
+    except (OSError, TimeoutExpired):
         pass
     return True
 
@@ -1367,10 +1371,14 @@ def _profile_pid(profile_id):
 
     # Fallback: check pgrep for an openvpn process using this config
     pattern = rf'openvpn.*( |/){re.escape(profile_id)}\.(conf|ovpn)( |$)'
-    result = run(
-        ['pgrep', '-f', pattern],
-        stdout=PIPE, stderr=DEVNULL, check=False, text=True
-    )
+    try:
+        result = run(
+            ['pgrep', '-f', pattern],
+            stdout=PIPE, stderr=DEVNULL, check=False, text=True,
+            timeout=_PROBE_TIMEOUT,
+        )
+    except (OSError, TimeoutExpired):
+        return None
     if result.returncode == 0 and result.stdout.strip():
         try:
             return int(result.stdout.strip().splitlines()[0])

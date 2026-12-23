@@ -29,6 +29,9 @@ SWANCTL_DIR = '/usr/local/etc/swanctl'
 SWANCTL_CONF_DIR = '/usr/local/etc/swanctl/conf.d'
 SWANCTL_MAIN_CONF = '/usr/local/etc/swanctl/swanctl.conf'
 RUN_DIR = '/var/run/networkmgr-ipsec'
+# Bound for the quick status probes (ps, swanctl/ipsec status) so a hung
+# command or daemon cannot stall the tray refresh or the menu.
+_PROBE_TIMEOUT = 5
 
 IPSEC_PROTOCOLS = (
     ('l2tp-ipsec', 'L2TP / IPsec (Windows Server / Corporate L2TP)'),
@@ -97,11 +100,12 @@ def _pid_is_mpd5(pid):
             stderr=DEVNULL,
             universal_newlines=True,
             check=False,
+            timeout=_PROBE_TIMEOUT,
         )
         comm = (res.stdout or '').strip().lower()
         if comm:
             return 'mpd' in comm
-    except OSError:
+    except (OSError, TimeoutExpired):
         pass
     return True
 
@@ -634,6 +638,7 @@ def ipsec_is_connected(profile_id):
                     stderr=PIPE,
                     universal_newlines=True,
                     check=False,
+                    timeout=_PROBE_TIMEOUT,
                 )
             else:
                 res = run(
@@ -642,10 +647,11 @@ def ipsec_is_connected(profile_id):
                     stderr=PIPE,
                     universal_newlines=True,
                     check=False,
+                    timeout=_PROBE_TIMEOUT,
                 )
             if 'ESTABLISHED' in (res.stdout or '') or 'INSTALLED' in (res.stdout or ''):
                 return True
-        except OSError:
+        except (OSError, TimeoutExpired):
             pass
     return False
 
