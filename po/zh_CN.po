@@ -242,3 +242,7 @@ msgstr "密钥文件 (*.pem, *.key, *.p12)"
 #: NetworkMgr/trayicon.py:1163
 msgid "Key Password:"
 msgstr "密钥密码："
+
+#: NetworkMgr/trayicon.py:1340
+msgid "VPN connected"
+msgstr "VPN 已连接"

@@ -245,3 +245,7 @@ msgstr "File di chiave (*.pem, *.key, *.p12)"
 #: NetworkMgr/trayicon.py:1163
 msgid "Key Password:"
 msgstr "Password della chiave:"
+
+#: NetworkMgr/trayicon.py:1340
+msgid "VPN connected"
+msgstr "VPN connessa"

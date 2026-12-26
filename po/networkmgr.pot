@@ -240,3 +240,7 @@ msgstr ""
 #: NetworkMgr/trayicon.py:1163
 msgid "Key Password:"
 msgstr ""
+
+#: NetworkMgr/trayicon.py:1340
+msgid "VPN connected"
+msgstr ""

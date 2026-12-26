@@ -97,7 +97,7 @@ from NetworkMgr.tray_backend import (
     build_dbusmenu_connection_row,
     create_tray_backend,
 )
-from NetworkMgr.vpn_state import vpn_connected
+from NetworkMgr.vpn_state import vpn_connected, vpn_endpoints
 
 gettext.bindtextdomain('NetworkMgr', '/usr/local/share/locale')
 gettext.textdomain('NetworkMgr')
@@ -312,6 +312,10 @@ class TrayIcon:
         if verbose:
             set_verbose(True)
         self.cardinfo = None
+        # update_info() ordering: see its docstring.
+        self._refresh_lock = threading.Lock()
+        self._refresh_started = 0
+        self._refresh_applied = 0
         # (icon theme, base icon name) -> (padlocked PNG path, None), or
         # (fallback icon name, monotonic time to retry the render).
         self._vpn_icons = {}
@@ -1293,19 +1297,53 @@ class TrayIcon:
         The refresh-tick path: only the default-route interface, whether it
         is up, and its signal. The menu's data is collected on menu open.
 
-        No lock. tray_state() builds the whole dict before it is assigned,
-        so a reader sees the old one or the new one, never a half-built one.
+        Called from several threads (the 30 s loop, connection workers, and
+        GTK callbacks after user actions), so refreshes can overlap, and the
+        VPN probes make each one take longer. Each refresh takes a sequence
+        number here, before anything is read, and its snapshot is dropped if
+        a refresh that started later has already been applied: an older
+        read finishing last must not replace newer state.
+
+        The reads (ifconfig, netstat, the VPN probes) can take a moment. On a background
+        thread they run in the caller; on the GTK thread they are handed to
+        a short-lived worker so the event loop never waits on them. Nothing
+        reads traystate right after calling this; the result reaches the
+        icon through update_tray on the GTK thread either way.
         """
-        state = tray_state()
+        with self._refresh_lock:
+            self._refresh_started += 1
+            seq = self._refresh_started
+        if threading.current_thread() is threading.main_thread():
+            threading.Thread(
+                target=self._read_tray_state, args=(seq,), daemon=True
+            ).start()
+        else:
+            self._read_tray_state(seq)
+
+    def _read_tray_state(self, seq):
+        """Read the tray state for refresh ``seq`` and apply it unless stale.
+
+        The lock only guards the counter and the swap, never the reads.
+        tray_state() builds the whole dict before it is assigned, so readers
+        see the old one or the new one, never a half-built one.
+        """
         vpn = vpn_connected()
         if vpn is None:
             # A probe timed out: keep the last known VPN state rather than
             # flicker the padlock off for one refresh.
             vpn = bool(self.traystate.get('vpn'))
+        # With a VPN up, the icon follows the interface its server is
+        # reached through (see net_api.physical_default_card).
+        state = tray_state(vpn_endpoints() if vpn else ())
         state['vpn'] = vpn
         if state['vpn']:
             state['tooltip'] = f"{state.get('tooltip', '')}\n{_('VPN connected')}".strip()
-        self.traystate = state
+        with self._refresh_lock:
+            if seq < self._refresh_applied:
+                log_debug(f'[Tray] Dropping refresh #{seq}: #{self._refresh_applied} is newer')
+                return
+            self._refresh_applied = seq
+            self.traystate = state
         GLib.idle_add(self.update_tray)
 
     def update_tray(self):

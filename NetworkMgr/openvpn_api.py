@@ -22,7 +22,7 @@ import tempfile
 import threading
 from platform import system
 from subprocess import DEVNULL, PIPE, TimeoutExpired, run
-from time import sleep
+from time import monotonic, sleep
 
 from NetworkMgr.logger import log_debug, log_info, log_warning, log_error
 
@@ -1326,8 +1326,41 @@ def openvpn_service_state():
     return result.stdout.strip() or 'NO'
 
 
-def _pid_is_alive(pid, expected_comm='openvpn'):
-    """Check whether a process ID exists and matches `expected_comm`."""
+def _probe_timeout(deadline=None):
+    """Seconds a status probe may run.
+
+    Args:
+        deadline (float or None): a time.monotonic() value the caller must
+            be done by (the tray's VPN check has a total budget). None
+            means only the per-probe bound applies.
+
+    Returns:
+        float: _PROBE_TIMEOUT, cut to the time left before ``deadline``.
+            A deadline already past gives a tiny timeout, so the probe
+            times out at once and is reported like any other timeout.
+    """
+    if deadline is None:
+        return _PROBE_TIMEOUT
+    return max(0.01, min(_PROBE_TIMEOUT, deadline - monotonic()))
+
+
+def _pid_is_alive(pid, expected_comm='openvpn', strict=False, deadline=None):
+    """Check whether a process ID exists and matches `expected_comm`.
+
+    Args:
+        pid (int): the process ID, usually read from a pid file.
+        expected_comm (str): text the process name must contain.
+        strict (bool): when `ps` times out or cannot run, return None
+            (unknown) instead of True. A pid file can hold a PID that a
+            different program reuses, so an unchecked PID is no proof the
+            daemon is alive; callers that decide on it pass strict=True.
+        deadline (float or None): see _probe_timeout().
+
+    Returns:
+        bool or None: True when it is the expected process, False when
+            the process is gone or is something else, None when unknown
+            (strict only).
+    """
     if pid <= 0:
         return False
     try:
@@ -1338,23 +1371,57 @@ def _pid_is_alive(pid, expected_comm='openvpn'):
         pass
     try:
         res = run(
-            ['ps', '-p', str(pid), '-o', 'comm='],
+            ['/bin/ps', '-p', str(pid), '-o', 'comm='],
             stdout=PIPE,
             stderr=DEVNULL,
             text=True,
             check=False,
-            timeout=_PROBE_TIMEOUT,
+            timeout=_probe_timeout(deadline),
         )
-        comm = (res.stdout or '').strip().lower()
-        if comm:
-            return expected_comm.lower() in comm
     except (OSError, TimeoutExpired):
-        pass
-    return True
+        return None if strict else True
+    comm = (res.stdout or '').strip().lower()
+    if comm:
+        return expected_comm.lower() in comm
+    if res.returncode != 0:
+        # ps found no such process: it exited after the kill(0) check.
+        return False
+    return None if strict else True
 
 
-def _profile_pid(profile_id):
-    """Return the running OpenVPN PID for profile_id, or None."""
+class OpenVPNStatusUnknown(Exception):
+    """A status probe timed out or could not run: the state is unknown."""
+
+
+def _is_executable(path):
+    return os.path.isfile(path) and os.access(path, os.X_OK)
+
+
+def run_pgrep(args, **kwargs):
+    """Run pgrep with ``args``; None when pgrep is not installed.
+
+    pgrep is in /bin on FreeBSD (with a /usr/bin link) and in /usr/bin on
+    other systems. Each call is a literal absolute path: this runs as
+    root, so pgrep is never resolved through PATH.
+    """
+    if _is_executable('/bin/pgrep'):
+        return run(['/bin/pgrep', *args], **kwargs)
+    if _is_executable('/usr/bin/pgrep'):
+        return run(['/usr/bin/pgrep', *args], **kwargs)
+    return None
+
+
+def _profile_pid(profile_id, strict=False, deadline=None):
+    """Return the running OpenVPN PID for profile_id, or None.
+
+    Args:
+        strict (bool): raise OpenVPNStatusUnknown when the pgrep probe
+            times out or cannot run, instead of answering None (not
+            running). The menu keeps the lenient answer; the tray's VPN
+            padlock needs to tell "not running" from "unknown".
+        deadline (float or None): see _probe_timeout(); bounds both the
+            ps and the pgrep check.
+    """
     pid_candidates = [f'{OPENVPN_PID_DIR}/openvpn_{profile_id}.pid']
     if profile_id == 'openvpn':
         pid_candidates.append(f'{OPENVPN_PID_DIR}/openvpn.pid')
@@ -1364,20 +1431,28 @@ def _profile_pid(profile_id):
             try:
                 with open(pid_file, 'r', encoding='utf-8') as handle:
                     pid = int(handle.read().strip())
-                if _pid_is_alive(pid):
+                alive = _pid_is_alive(pid, strict=True, deadline=deadline)
+                if alive:
                     return pid
+                # False: stale pid file. None: ps could not tell; the
+                # pgrep check below matches the command line instead.
             except (ValueError, OSError):
                 pass
 
     # Fallback: check pgrep for an openvpn process using this config
     pattern = rf'openvpn.*( |/){re.escape(profile_id)}\.(conf|ovpn)( |$)'
     try:
-        result = run(
-            ['pgrep', '-f', pattern],
+        result = run_pgrep(
+            ['-f', pattern],
             stdout=PIPE, stderr=DEVNULL, check=False, text=True,
-            timeout=_PROBE_TIMEOUT,
+            timeout=_probe_timeout(deadline),
         )
-    except (OSError, TimeoutExpired):
+    except (OSError, TimeoutExpired) as err:
+        if strict:
+            raise OpenVPNStatusUnknown(f'pgrep failed: {err}') from err
+        return None
+    if result is None:
+        # No pgrep: the pid file above is the only source.
         return None
     if result.returncode == 0 and result.stdout.strip():
         try:
@@ -1461,13 +1536,19 @@ def _tun_device_has_address(dev_name):
     return False
 
 
-def openvpn_status(profile_id):
-    """Return 'Connected', 'Connecting', or 'Disconnected' for an OpenVPN profile."""
+def openvpn_status(profile_id, strict=False, deadline=None):
+    """Return 'Connected', 'Connecting', or 'Disconnected' for an OpenVPN profile.
+
+    Args:
+        strict (bool): see _profile_pid(); raises OpenVPNStatusUnknown
+            when the state cannot be determined.
+        deadline (float or None): see _probe_timeout().
+    """
     with _CONNECTING_LOCK:
         if profile_id in _CONNECTING_PROFILES:
             return 'Connecting'
 
-    pid = _profile_pid(profile_id)
+    pid = _profile_pid(profile_id, strict=strict, deadline=deadline)
     if pid is None:
         return 'Disconnected'
 
@@ -1668,7 +1749,13 @@ def enable_openvpn(profile_id, username=None, password=None, key_password=None, 
         if profile_id in _CONNECTING_PROFILES:
             log_info(f'[OpenVPN] Tunnel "{profile_id}" is already connecting')
             return True, ''
-        if _profile_pid(profile_id) is not None:
+        try:
+            running = _profile_pid(profile_id, strict=True) is not None
+        except OpenVPNStatusUnknown as err:
+            # Starting now could run a second daemon for the same profile.
+            log_warning(f'[OpenVPN] Cannot tell whether "{profile_id}" is running: {err}')
+            return False, 'Could not check whether this VPN is already running. Try again.'
+        if running:
             log_info(f'[OpenVPN] Tunnel "{profile_id}" is already running')
             return True, ''
         _CONNECTING_PROFILES.add(profile_id)
@@ -1787,7 +1874,12 @@ def enable_openvpn(profile_id, username=None, password=None, key_password=None, 
         log_debug(f'[OpenVPN] Monitoring tunnel initialization (timeout={timeout}s)...')
         for attempt in range(max_attempts):
             sleep(step)
-            pid = _profile_pid(profile_id)
+            try:
+                pid = _profile_pid(profile_id, strict=True)
+            except OpenVPNStatusUnknown as err:
+                # The lookup hung, not the daemon: keep waiting.
+                log_debug(f'[OpenVPN] Process lookup failed, still waiting: {err}')
+                continue
             if pid is None:
                 last_error = (
                     _extract_openvpn_log_error(log_file)
@@ -1844,11 +1936,24 @@ def disable_openvpn(profile_id):
 
     Args:
         profile_id (str): the profile identifier without extension.
+
+    Returns:
+        bool: True when the tunnel was stopped or was not running. False
+            when its process could not be looked up: nothing is signalled
+            and the pid/status files are kept, so the running daemon is
+            not orphaned and a later attempt can still find it.
     """
     with _CONNECTING_LOCK:
         _CONNECTING_PROFILES.discard(profile_id)
     log_info(f'[OpenVPN] Disconnecting tunnel "{profile_id}"...')
-    pid = _profile_pid(profile_id)
+    try:
+        pid = _profile_pid(profile_id, strict=True)
+    except OpenVPNStatusUnknown as err:
+        log_warning(
+            f'[OpenVPN] Cannot find the process of "{profile_id}" ({err}); '
+            'leaving it and its tracking files in place'
+        )
+        return False
     if pid is not None:
         log_debug(f'[OpenVPN] Sending SIGTERM to PID {pid}...')
         try:
@@ -1857,7 +1962,7 @@ def disable_openvpn(profile_id):
             run(['kill', '-TERM', str(pid)], stderr=DEVNULL, check=False)
 
         for _ in range(15):
-            if not _pid_is_alive(pid):
+            if _pid_is_alive(pid, strict=True) is False:
                 break
             sleep(0.1)
 
@@ -1868,3 +1973,4 @@ def disable_openvpn(profile_id):
                 os.remove(path)
             except OSError:
                 pass
+    return True
