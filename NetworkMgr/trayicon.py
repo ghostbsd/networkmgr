@@ -8,8 +8,11 @@ icons, and the background thread that refreshes all of it. Every system
 call it makes goes through NetworkMgr.net_api or NetworkMgr.wg_api.
 """
 
+import errno
 import gettext
 import os
+import socket
+import struct
 import threading
 import _thread
 import gi
@@ -168,6 +171,21 @@ def _ensure_menu_row_css():
         pass
 
 
+# Routing socket messages that can change what the tray icon shows
+# (<net/route.h>): routes added, deleted or changed, addresses added or
+# removed, and link state changes such as a cable being pulled.
+_RTM_ADD, _RTM_DELETE, _RTM_CHANGE = 0x1, 0x2, 0x3
+_RTM_NEWADDR, _RTM_DELADDR, _RTM_IFINFO = 0xc, 0xd, 0xe
+_RTF_GATEWAY = 0x2
+# Quiet time after the last routing message before the tray refreshes, so
+# a burst (netif stop, dhclient, route add) costs a single refresh.
+_ROUTE_SETTLE_SECONDS = 0.7
+# Consecutive receive errors after which the watcher gives up and the tray
+# relies on the 30 s poll alone; the wait between errors doubles up to the
+# cap so a failing socket can never spin.
+_ROUTE_MAX_ERRORS = 10
+_ROUTE_BACKOFF_MAX_SECONDS = 5.0
+
 def _svg_icon(svg_bytes, size=16):
     """Render an inline SVG byte string into a Gtk.Image of the given pixel size."""
     try:
@@ -219,6 +237,10 @@ class TrayIcon:
         if verbose:
             set_verbose(True)
         self.cardinfo = None
+        # update_info() ordering: see its docstring.
+        self._refresh_lock = threading.Lock()
+        self._refresh_started = 0
+        self._refresh_applied = 0
         self.tray_backend = create_tray_backend(
             self.build_menu, preferred=tray_backend
         )
@@ -1189,10 +1211,26 @@ class TrayIcon:
         The refresh-tick path: only the default-route interface, whether it
         is up, and its signal. The menu's data is collected on menu open.
 
-        No lock. tray_state() builds the whole dict before it is assigned,
-        so a reader sees the old one or the new one, never a half-built one.
+        Called from several threads (the 30 s loop, the routing-socket
+        watcher, connection workers, and the GTK thread after user actions),
+        so refreshes can overlap. Each one takes a sequence number before it
+        reads anything, and its snapshot is dropped if a refresh that started
+        later has already been applied: an older read finishing last must not
+        replace newer state. The lock only guards the counter and the swap;
+        the reads run outside it, so the GTK thread never waits on them.
+        tray_state() builds the whole dict before it is assigned, so readers
+        see the old one or the new one, never a half-built one.
         """
-        self.traystate = tray_state()
+        with self._refresh_lock:
+            self._refresh_started += 1
+            seq = self._refresh_started
+        state = tray_state()
+        with self._refresh_lock:
+            if seq < self._refresh_applied:
+                log_debug(f'[Tray] Dropping refresh #{seq}: #{self._refresh_applied} is newer')
+                return
+            self._refresh_applied = seq
+            self.traystate = state
         GLib.idle_add(self.update_tray)
 
     def update_tray(self):
@@ -1206,6 +1244,65 @@ class TrayIcon:
         if self.tray_backend.uses_attached_menu:
             self.tray_backend.set_menu(self.build_menu(request_scan=False))
         return False
+
+    def _watch_routing_socket(self):
+        """Refresh the tray as soon as the kernel reports a network change.
+
+        The 30 second loop below only catches passive change. Pulling the
+        cable while Wi-Fi is also up moves the default route in about a
+        second, and the icon should follow then, not up to 30 s later.
+        Reading the routing socket needs no privileges. Systems without
+        AF_ROUTE (Linux) keep the polling alone.
+        """
+        try:
+            sock = socket.socket(socket.AF_ROUTE, socket.SOCK_RAW, 0)
+        except (AttributeError, OSError) as err:
+            log_debug(f'[Tray] Routing socket unavailable, polling only: {err}')
+            return
+        changed = threading.Event()
+
+        def _settle():
+            while True:
+                changed.wait()
+                # Wait for the burst to end: every new message restarts it.
+                while True:
+                    changed.clear()
+                    if not changed.wait(_ROUTE_SETTLE_SECONDS):
+                        break
+                log_debug('[Tray] Network change reported by the kernel; refreshing')
+                self.update_info()
+
+        threading.Thread(target=_settle, daemon=True).start()
+        errors = 0
+        while True:
+            try:
+                msg = sock.recv(4096)
+            except OSError as err:
+                errors += 1
+                if err.errno == errno.ENOBUFS:
+                    # The socket buffer overflowed and messages were
+                    # dropped; one of them may have been the change.
+                    changed.set()
+                if errors >= _ROUTE_MAX_ERRORS:
+                    log_warning(
+                        f'[Tray] Routing socket keeps failing ({err}); '
+                        'falling back to the 30 s refresh'
+                    )
+                    sock.close()
+                    return
+                sleep(min(0.1 * 2 ** (errors - 1), _ROUTE_BACKOFF_MAX_SECONDS))
+                continue
+            errors = 0
+            if len(msg) < 12:
+                continue
+            msg_type = msg[3]
+            if msg_type in (_RTM_ADD, _RTM_DELETE, _RTM_CHANGE):
+                # rtm_flags: ARP and other host entries are not gateways.
+                flags = struct.unpack_from('=i', msg, 8)[0]
+                if flags & _RTF_GATEWAY:
+                    changed.set()
+            elif msg_type in (_RTM_NEWADDR, _RTM_DELADDR, _RTM_IFINFO):
+                changed.set()
 
     def update_tray_loop(self):
         """Refresh the tray for the life of the app.
@@ -1322,6 +1419,7 @@ class TrayIcon:
         self.thr = threading.Thread(target=self.update_tray_loop)
         self.thr.daemon = True
         self.thr.start()
+        threading.Thread(target=self._watch_routing_socket, daemon=True).start()
         Gtk.main()
 
     def _set_dialog_loading(self, state, loading, status_text=''):
