@@ -49,6 +49,8 @@ from NetworkMgr.net_api import (
     save_eap_network
 )
 from NetworkMgr.configuration import open_configuration, open_network_settings
+from NetworkMgr.instance import serve_requests
+from NetworkMgr.wifi_window import WifiNetworksWindow, raise_window
 
 from NetworkMgr.wg_api import (
     WIREGUARD_NOT_INSTALLED_MSG,
@@ -215,10 +217,12 @@ class TrayIcon:
         """
         Gtk.main_quit()
 
-    def __init__(self, verbose=False, tray_backend=None):
+    def __init__(self, verbose=False, tray_backend=None, show_networks=False):
         if verbose:
             set_verbose(True)
         self.cardinfo = None
+        self.wifi_window = None
+        self._show_networks_on_start = show_networks
         self.tray_backend = create_tray_backend(
             self.build_menu, preferred=tray_backend
         )
@@ -612,6 +616,10 @@ class TrayIcon:
                 self.menu.append(Gtk.SeparatorMenuItem())
                 wifinum += 1
 
+        networks_item = Gtk.MenuItem(_("Wi-Fi Networks..."))
+        networks_item.connect("activate", self.show_networks_window)
+        self.menu.append(networks_item)
+
         settings_item = Gtk.MenuItem(_("Settings"))
         settings_item.connect("activate", self.open_settings_window)
         self.menu.append(settings_item)
@@ -793,7 +801,47 @@ class TrayIcon:
 
     def open_settings_window(self, _widget):
         """Open the unified NetworkManager-style Settings window."""
-        open_network_settings(on_changed=self.update_info)
+        open_network_settings(
+            on_changed=self.update_info,
+            on_show_wifi=self.show_networks_window,
+        )
+
+    def show_networks_window(self, _widget=None, parent=None):
+        """Open the Wi-Fi Networks window, or raise it if already open.
+
+        Reached from the tray menu, from the Settings window, and from a
+        second ``networkmgr --show-networks`` launch, which asks this
+        process.
+
+        Args:
+            _widget (Gtk.Widget or None): the menu item, unused.
+            parent (Gtk.Window or None): the window that asked, kept below
+                the Wi-Fi Networks window.
+
+        Returns:
+            bool: False, so GLib.idle_add does not call this again.
+        """
+        if self.wifi_window is None:
+            self.wifi_window = WifiNetworksWindow(self)
+            self.wifi_window.connect('destroy', self._on_wifi_window_destroyed)
+            self.wifi_window.show_all()
+            self.wifi_window._update_buttons()
+        if parent is not None:
+            self.wifi_window.set_transient_for(parent)
+        raise_window(self.wifi_window)
+        return False
+
+    def _on_wifi_window_destroyed(self, _window):
+        self.wifi_window = None
+
+    def _on_show_networks_request(self):
+        """Handle another launch's request to show the window (any thread)."""
+        log_debug('[Tray] Show Wi-Fi Networks window requested by another launch')
+        GLib.idle_add(self.show_networks_window)
+
+    def _notify_wifi_window(self):
+        if self.wifi_window is not None:
+            self.wifi_window.on_tray_changed()
 
     def connect_open_network(self, _widget, ssid, wifi_card):
         """
@@ -1203,6 +1251,7 @@ class TrayIcon:
         """
         self.update_tray_icon()
         self.tray_backend.set_tooltip(self.traystate['tooltip'])
+        self._notify_wifi_window()
         if self.tray_backend.uses_attached_menu:
             self.tray_backend.set_menu(self.build_menu(request_scan=False))
         return False
@@ -1240,6 +1289,7 @@ class TrayIcon:
             return False
         self.connecting = True
         self.connect_frame = 0
+        self._notify_wifi_window()
         # 300 ms a frame: slow enough to read as deliberate, fast enough to
         # look busy.
         GLib.timeout_add(300, self.next_animation_frame)
@@ -1322,6 +1372,11 @@ class TrayIcon:
         self.thr = threading.Thread(target=self.update_tray_loop)
         self.thr.daemon = True
         self.thr.start()
+        # A second launch asks this one to show the Wi-Fi Networks window
+        # over the instance socket (see NetworkMgr.instance).
+        serve_requests(self._on_show_networks_request)
+        if self._show_networks_on_start:
+            GLib.idle_add(self.show_networks_window)
         Gtk.main()
 
     def _set_dialog_loading(self, state, loading, status_text=''):
@@ -1436,7 +1491,7 @@ class TrayIcon:
             return
         pwd = self.password.get_text()
         ssid = network['ssid']
-        cancel_event = begin_wifi_connection(card)
+        cancel_event = begin_wifi_connection(card, ssid)
         self._active_wifi_connections.add(cancel_event)
         if state is not None:
             state['cancel_event'] = cancel_event
@@ -1488,7 +1543,7 @@ class TrayIcon:
             prepare (callable or None): optional ``prepare(cancel_event)``
                 callback run inside ``card_lock(card)`` before connecting.
         """
-        cancel_event = begin_wifi_connection(card)
+        cancel_event = begin_wifi_connection(card, ssid)
         self._active_wifi_connections.add(cancel_event)
         _thread.start_new_thread(
             self.try_to_connect_to_ssid,
@@ -1521,7 +1576,7 @@ class TrayIcon:
                 callback run under ``card_lock(card)`` before selection.
         """
         if cancel_event is None:
-            cancel_event = begin_wifi_connection(card)
+            cancel_event = begin_wifi_connection(card, ssid)
         log_info(f'[WiFi] Starting association attempt to "{ssid}" on interface {card}')
         GLib.idle_add(self.start_icon_animation)
         restored = False
@@ -1841,7 +1896,7 @@ class TrayIcon:
                 eap_config['private_key_passwd'] = self.private_key_passwd.get_text()
 
         ssid = network['ssid']
-        cancel_event = begin_wifi_connection(card)
+        cancel_event = begin_wifi_connection(card, ssid)
         self._active_wifi_connections.add(cancel_event)
         if state is not None:
             state['cancel_event'] = cancel_event
