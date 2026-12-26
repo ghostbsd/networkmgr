@@ -9,6 +9,8 @@ from NetworkMgr.instance import (
     InstanceLockError,
     acquire_instance_lock,
     ask_running_instance_to_show_networks,
+    legacy_tray_pid,
+    release_instance_lock,
 )
 from NetworkMgr.logger import set_verbose, log_error, log_info
 from NetworkMgr.tray_backend import VALID_BACKENDS
@@ -46,17 +48,12 @@ def _ensure_root(args):
             pass
 
 
-def _report_lock_failure(err):
-    """Explain why the tray did not start.
+def _show_error(title, message):
+    """Print ``message`` and show it in a dialog when a display is available.
 
     The tray usually starts from XDG autostart with no terminal, so the
-    error is also shown in a dialog when a display is available.
+    terminal alone is not enough.
     """
-    message = (
-        'NetworkMgr did not start because it could not create its '
-        f'instance lock ({err}). Starting without it could run several '
-        'NetworkMgr icons at once.'
-    )
     # log_error() prints only in verbose mode; this must always be seen.
     print(f'networkmgr: {message}', file=sys.stderr)
     log_error(message)
@@ -66,8 +63,9 @@ def _report_lock_failure(err):
         from gi.repository import Gtk  # pylint: disable=import-outside-toplevel
         if Gtk.init_check()[0]:
             dialog = Gtk.MessageDialog(
-                None, 0, Gtk.MessageType.ERROR, Gtk.ButtonsType.CLOSE,
-                'NetworkMgr could not start',
+                message_type=Gtk.MessageType.ERROR,
+                buttons=Gtk.ButtonsType.CLOSE,
+                text=title,
             )
             dialog.set_title('NetworkMgr')
             dialog.format_secondary_text(message)
@@ -75,6 +73,16 @@ def _report_lock_failure(err):
             dialog.destroy()
     except (ImportError, ValueError):
         pass
+
+
+def _report_lock_failure(err):
+    """Explain why the tray did not start."""
+    _show_error(
+        'NetworkMgr could not start',
+        'NetworkMgr did not start because it could not create its '
+        f'instance lock ({err}). Starting without it could run several '
+        'NetworkMgr icons at once.',
+    )
 
 
 def main():
@@ -134,6 +142,24 @@ def main():
         print('networkmgr: NetworkMgr is already running '
               '(use "networkmgr --show-networks" to open its Wi-Fi Networks window)',
               file=sys.stderr)
+        return
+
+    # A tray from a release before the instance lock holds no lock, so it
+    # is looked for separately; this one must not start next to it.
+    legacy_pid = legacy_tray_pid()
+    if legacy_pid is not None:
+        release_instance_lock(instance_lock)
+        message = (
+            f'An older NetworkMgr is still running (PID {legacy_pid}). '
+            'Log out and back in, or quit it and start NetworkMgr again, '
+            'to use this version.'
+        )
+        if args.show_networks:
+            # Asked for explicitly (Settings, a terminal): say why nothing
+            # opens. At autostart a dialog would only get in the way.
+            _show_error('NetworkMgr is already running', message)
+        else:
+            print(f'networkmgr: {message}', file=sys.stderr)
         return
 
     TrayIcon(

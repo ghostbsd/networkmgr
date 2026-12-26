@@ -24,6 +24,7 @@ from NetworkMgr.net_api import (
     request_scan,
     scan_networks,
     wifi_connection_active,
+    wifi_connection_ssid,
 )
 
 gettext.bindtextdomain('NetworkMgr', '/usr/local/share/locale')
@@ -133,9 +134,10 @@ class WifiNetworksWindow(Gtk.Window):
         # "not found yet", not "no networks").
         self._followup_ids = []
         self._awaiting_scan = False
-        # (interface, ssid) of the last Connect pressed here; shown as
-        # "Connecting..." only while that interface has an attempt running.
-        self._connecting = None
+        # Interfaces whose scan was asked for (Refresh, F5, adapter change)
+        # while a connection attempt was running on them. A scan can
+        # disturb an association, so it waits until the attempt ends.
+        self._deferred_scans = set()
         self._refreshing = False
         self._timer_id = None
         self._populating = False
@@ -247,6 +249,10 @@ class WifiNetworksWindow(Gtk.Window):
             WORKER_TIMEOUT_SECONDS, self._on_refresh_timeout, gen
         )
         card = self._selected_card()
+        if scan and self._busy(card):
+            # Never scan in the middle of an association; scan after it.
+            self._deferred_scans.add(card)
+            scan = False
         scanned = {'requested': False}
 
         def _worker():
@@ -287,8 +293,12 @@ class WifiNetworksWindow(Gtk.Window):
         return card is not None and wifi_connection_active(card)
 
     def _on_timer(self):
-        # A scan in the middle of an association can disturb it.
-        self.refresh(scan=not self._busy())
+        # A scan in the middle of an association can disturb it; refresh()
+        # holds it back while one runs. Otherwise this scan also covers a
+        # deferred one.
+        if not self._busy():
+            self._deferred_scans.discard(self._selected_card())
+        self.refresh(scan=True)
         return True
 
     def _end_refresh(self):
@@ -423,11 +433,9 @@ class WifiNetworksWindow(Gtk.Window):
         connected_ssid = state.get('ssid') if connection == 'Connected' else None
         connecting_ssid = None
         if self._busy(card):
-            if self._connecting and self._connecting[0] == card:
-                connecting_ssid = self._connecting[1]
-            else:
-                # Started elsewhere (the tray menu) on this adapter.
-                connecting_ssid = _("the network")
+            # The attempt carries its own network name, whoever started it
+            # (this window or the tray menu), so it is always the current one.
+            connecting_ssid = wifi_connection_ssid(card) or _("the network")
 
         if connection == 'Disabled':
             self.status_label.set_text(
@@ -526,7 +534,10 @@ class WifiNetworksWindow(Gtk.Window):
             and not busy
         )
         self.disconnect_btn.set_sensitive(connection == 'Connected' and not busy)
-        self.refresh_btn.set_sensitive(card is not None and connection != 'Disabled')
+        # No manual scan while connecting: it can break the association.
+        self.refresh_btn.set_sensitive(
+            card is not None and connection != 'Disabled' and not busy
+        )
         self.power_btn.set_sensitive(card is not None and not busy)
         if connection == 'Disabled':
             self.power_btn.set_label(_("Turn Wi-Fi _on"))
@@ -542,9 +553,6 @@ class WifiNetworksWindow(Gtk.Window):
         if card is None or network is None or self._scan_card != card:
             return
         ssid = network['ssid']
-        # Shown while the tray reports an attempt in progress. A secured
-        # network that is not saved yet opens a credentials dialog first.
-        self._connecting = (card, ssid)
         if network['security'] == 'OPEN':
             self.tray.connect_open_network(None, ssid, card)
         elif network['enterprise']:
@@ -588,6 +596,8 @@ class WifiNetworksWindow(Gtk.Window):
             self.destroy()
             return True
         if event.keyval == Gdk.KEY_F5:
+            # refresh() defers the scan itself while a connection attempt
+            # is running, so F5 can never start one mid-association.
             self.refresh(scan=True)
             return True
         return False
@@ -604,4 +614,10 @@ class WifiNetworksWindow(Gtk.Window):
 
     def on_tray_changed(self):
         """Called by the tray after any state change it notices."""
+        card = self._selected_card()
+        if card in self._deferred_scans and not self._busy(card):
+            # The attempt that held the scan back is over: run it now.
+            self._deferred_scans.discard(card)
+            self.refresh(scan=True)
+            return
         self.refresh()

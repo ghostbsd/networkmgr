@@ -1491,7 +1491,7 @@ class TrayIcon:
             return
         pwd = self.password.get_text()
         ssid = network['ssid']
-        cancel_event = begin_wifi_connection(card)
+        cancel_event = begin_wifi_connection(card, ssid)
         self._active_wifi_connections.add(cancel_event)
         if state is not None:
             state['cancel_event'] = cancel_event
@@ -1543,7 +1543,7 @@ class TrayIcon:
             prepare (callable or None): optional ``prepare(cancel_event)``
                 callback run inside ``card_lock(card)`` before connecting.
         """
-        cancel_event = begin_wifi_connection(card)
+        cancel_event = begin_wifi_connection(card, ssid)
         self._active_wifi_connections.add(cancel_event)
         _thread.start_new_thread(
             self.try_to_connect_to_ssid,
@@ -1576,7 +1576,7 @@ class TrayIcon:
                 callback run under ``card_lock(card)`` before selection.
         """
         if cancel_event is None:
-            cancel_event = begin_wifi_connection(card)
+            cancel_event = begin_wifi_connection(card, ssid)
         log_info(f'[WiFi] Starting association attempt to "{ssid}" on interface {card}')
         GLib.idle_add(self.start_icon_animation)
         restored = False
@@ -1896,7 +1896,7 @@ class TrayIcon:
                 eap_config['private_key_passwd'] = self.private_key_passwd.get_text()
 
         ssid = network['ssid']
-        cancel_event = begin_wifi_connection(card)
+        cancel_event = begin_wifi_connection(card, ssid)
         self._active_wifi_connections.add(cancel_event)
         if state is not None:
             state['cancel_event'] = cancel_event

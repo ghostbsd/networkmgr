@@ -72,7 +72,7 @@ def card_lock(card):
     return _card_lock(validate.interface(card))
 
 
-def begin_wifi_connection(wifi_card):
+def begin_wifi_connection(wifi_card, ssid=None):
     """Register a new Wi-Fi connection attempt and cancel any previous one.
 
     Called synchronously before spawning a connection worker so a disconnect
@@ -80,12 +80,17 @@ def begin_wifi_connection(wifi_card):
 
     Args:
         wifi_card (str): wireless interface name, for instance wlan0.
+        ssid (str or None): the network being joined, reported by
+            wifi_connection_ssid() while this attempt is the active one.
 
     Returns:
         threading.Event: cancellation event for this connection attempt.
     """
     wifi_card = validate.interface(wifi_card)
     cancel_event = Event()
+    # Kept on the attempt itself, so it can never outlive it or be
+    # mistaken for a later attempt's network.
+    cancel_event.ssid = ssid
     with _CARD_LOCKS_GUARD:
         previous = _CARD_CANCEL_EVENTS.get(wifi_card)
         if previous is not None:
@@ -100,6 +105,20 @@ def end_wifi_connection(wifi_card, cancel_event):
     with _CARD_LOCKS_GUARD:
         if _CARD_CANCEL_EVENTS.get(wifi_card) is cancel_event:
             _CARD_CANCEL_EVENTS.pop(wifi_card, None)
+
+
+def wifi_connection_ssid(wifi_card):
+    """Return the network the active attempt on ``wifi_card`` is joining.
+
+    Returns:
+        str or None: the SSID given to begin_wifi_connection(), or None when
+            no attempt is running (or it was started without one).
+    """
+    with _CARD_LOCKS_GUARD:
+        cancel_event = _CARD_CANCEL_EVENTS.get(wifi_card)
+    if cancel_event is None or cancel_event.is_set():
+        return None
+    return getattr(cancel_event, 'ssid', None)
 
 
 def wifi_connection_active(wifi_card):
