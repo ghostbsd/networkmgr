@@ -1212,18 +1212,35 @@ class TrayIcon:
         is up, and its signal. The menu's data is collected on menu open.
 
         Called from several threads (the 30 s loop, the routing-socket
-        watcher, connection workers, and the GTK thread after user actions),
-        so refreshes can overlap. Each one takes a sequence number before it
-        reads anything, and its snapshot is dropped if a refresh that started
-        later has already been applied: an older read finishing last must not
-        replace newer state. The lock only guards the counter and the swap;
-        the reads run outside it, so the GTK thread never waits on them.
-        tray_state() builds the whole dict before it is assigned, so readers
-        see the old one or the new one, never a half-built one.
+        watcher, connection workers, and GTK callbacks after user actions),
+        so refreshes can overlap. Each one takes a sequence number here,
+        before anything is read, and its snapshot is dropped if a refresh
+        that started later has already been applied: an older read
+        finishing last must not replace newer state.
+
+        The reads (ifconfig, netstat...) can take a moment. On a background
+        thread they run in the caller; on the GTK thread they are handed to
+        a short-lived worker so the event loop never waits on them. Nothing
+        reads traystate right after calling this; the result reaches the
+        icon through update_tray on the GTK thread either way.
         """
         with self._refresh_lock:
             self._refresh_started += 1
             seq = self._refresh_started
+        if threading.current_thread() is threading.main_thread():
+            threading.Thread(
+                target=self._read_tray_state, args=(seq,), daemon=True
+            ).start()
+        else:
+            self._read_tray_state(seq)
+
+    def _read_tray_state(self, seq):
+        """Read the tray state for refresh ``seq`` and apply it unless stale.
+
+        The lock only guards the counter and the swap, never the reads.
+        tray_state() builds the whole dict before it is assigned, so readers
+        see the old one or the new one, never a half-built one.
+        """
         state = tray_state()
         with self._refresh_lock:
             if seq < self._refresh_applied:
