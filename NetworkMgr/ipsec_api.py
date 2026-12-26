@@ -29,6 +29,9 @@ SWANCTL_DIR = '/usr/local/etc/swanctl'
 SWANCTL_CONF_DIR = '/usr/local/etc/swanctl/conf.d'
 SWANCTL_MAIN_CONF = '/usr/local/etc/swanctl/swanctl.conf'
 RUN_DIR = '/var/run/networkmgr-ipsec'
+# Bound for the quick status probes (ps, swanctl/ipsec status) so a hung
+# command or daemon cannot stall the tray refresh or the menu.
+_PROBE_TIMEOUT = 5
 
 IPSEC_PROTOCOLS = (
     ('l2tp-ipsec', 'L2TP / IPsec (Windows Server / Corporate L2TP)'),
@@ -97,58 +100,67 @@ def _pid_is_mpd5(pid):
             stderr=DEVNULL,
             universal_newlines=True,
             check=False,
+            timeout=_PROBE_TIMEOUT,
         )
         comm = (res.stdout or '').strip().lower()
         if comm:
             return 'mpd' in comm
-    except OSError:
+    except (OSError, TimeoutExpired):
         pass
     return True
 
 
+# Fixed install locations only. These binaries run as root, so they are
+# never resolved through PATH, where another program could shadow them.
+_STRONGSWAN_BINARIES = (
+    '/usr/local/sbin/ipsec',
+    '/usr/local/bin/ipsec',
+    '/usr/sbin/ipsec',
+    '/usr/bin/ipsec',
+    '/usr/local/sbin/strongswan',
+    '/usr/local/bin/strongswan',
+    '/usr/sbin/strongswan',
+    '/usr/bin/strongswan',
+    '/usr/local/sbin/swanctl',
+    '/usr/local/bin/swanctl',
+    '/usr/sbin/swanctl',
+    '/usr/bin/swanctl',
+)
+_MPD5_BINARIES = (
+    '/usr/local/sbin/mpd5',
+    '/usr/local/bin/mpd5',
+    '/usr/sbin/mpd5',
+    '/usr/bin/mpd5',
+    '/usr/local/sbin/mpd',
+    '/usr/local/bin/mpd',
+    '/usr/sbin/mpd',
+    '/usr/bin/mpd',
+)
+
+
 def _strongswan_binary():
-    """Locate the StrongSwan `ipsec`, `strongswan`, or `swanctl` binary on FreeBSD/GhostBSD."""
-    for candidate in (
-        '/usr/local/sbin/ipsec',
-        '/usr/local/bin/ipsec',
-        '/usr/sbin/ipsec',
-        '/usr/bin/ipsec',
-        '/usr/local/sbin/strongswan',
-        '/usr/local/bin/strongswan',
-        '/usr/sbin/strongswan',
-        '/usr/bin/strongswan',
-        '/usr/local/sbin/swanctl',
-        '/usr/local/bin/swanctl',
-        '/usr/sbin/swanctl',
-        '/usr/bin/swanctl',
-    ):
+    """Locate the StrongSwan `ipsec`, `strongswan`, or `swanctl` binary on FreeBSD/GhostBSD.
+
+    Returns:
+        str or None: one of _STRONGSWAN_BINARIES, or None if none is
+            installed. Never a PATH lookup.
+    """
+    for candidate in _STRONGSWAN_BINARIES:
         if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
-    for name in ('ipsec', 'strongswan', 'swanctl'):
-        found = shutil.which(name)
-        if found:
-            return found
     return None
 
 
 def _mpd5_binary():
-    """Locate the FreeBSD `mpd5` Netgraph PPP/L2TP daemon binary."""
-    for candidate in (
-        '/usr/local/sbin/mpd5',
-        '/usr/local/bin/mpd5',
-        '/usr/sbin/mpd5',
-        '/usr/bin/mpd5',
-        '/usr/local/sbin/mpd',
-        '/usr/local/bin/mpd',
-        '/usr/sbin/mpd',
-        '/usr/bin/mpd',
-    ):
+    """Locate the FreeBSD `mpd5` Netgraph PPP/L2TP daemon binary.
+
+    Returns:
+        str or None: one of _MPD5_BINARIES, or None if none is installed.
+            Never a PATH lookup.
+    """
+    for candidate in _MPD5_BINARIES:
         if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
-    for name in ('mpd5', 'mpd'):
-        found = shutil.which(name)
-        if found:
-            return found
     return None
 
 
@@ -625,27 +637,34 @@ def ipsec_is_connected(profile_id):
         except (ValueError, OSError):
             return False
     ipsec_bin = _strongswan_binary()
-    if ipsec_bin:
+    # Audited: the program is one of the fixed _STRONGSWAN_BINARIES paths and
+    # the only other variable part is profile_id, already passed through
+    # sanitize_ipsec_id() above; no shell is involved.
+    if ipsec_bin in _STRONGSWAN_BINARIES:
         try:
             if os.path.basename(ipsec_bin) == 'swanctl':
+                # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
                 res = run(
                     [ipsec_bin, '--list-sas', '--ike', f'nm-{profile_id}'],
                     stdout=PIPE,
                     stderr=PIPE,
                     universal_newlines=True,
                     check=False,
+                    timeout=_PROBE_TIMEOUT,
                 )
             else:
+                # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
                 res = run(
                     [ipsec_bin, 'status', f'nm-{profile_id}'],
                     stdout=PIPE,
                     stderr=PIPE,
                     universal_newlines=True,
                     check=False,
+                    timeout=_PROBE_TIMEOUT,
                 )
             if 'ESTABLISHED' in (res.stdout or '') or 'INSTALLED' in (res.stdout or ''):
                 return True
-        except OSError:
+        except (OSError, TimeoutExpired):
             pass
     return False
 
