@@ -11,7 +11,7 @@ in this module touches GTK.
 
 from concurrent.futures import ThreadPoolExecutor
 from fnmatch import fnmatchcase
-from ipaddress import IPv6Address
+from ipaddress import IPv6Address, ip_address
 from subprocess import (
     DEVNULL,
     PIPE,
@@ -272,6 +272,158 @@ def default_card():
     return None
 
 
+# VPN tunnel interfaces that can hold the default route. They say nothing
+# about the physical link (cable or Wi-Fi) the tray icon shows. Only VPN
+# kinds are listed: a bridge (bridge0, a vm-bhyve switch) or an epair can
+# carry the machine's real address and route, so it counts as the link.
+# Prefix plus unit number only, so a physical driver such as nge(4) is not
+# mistaken for a tunnel.
+_TUNNEL_IF_RE = re.compile(
+    r'^(?:lo|tun|tap|wg|ovpn|ipsec|ng|gif|gre|ppp|enc)\d+[a-z]?$'
+)
+
+
+def _is_tunnel_interface(name):
+    return bool(_TUNNEL_IF_RE.match(name or ''))
+
+
+def _default_route_netif(netstat_text):
+    """Return the interface of the default route in a netstat listing."""
+    for line in netstat_text.splitlines():
+        fields = line.split()
+        if len(fields) >= 4 and fields[0] == 'default':
+            return fields[3]
+    return None
+
+
+def _physical_route_card(netstat_text):
+    """
+    Pick the physical interface from an IPv4 `netstat -rn` listing.
+
+    Args:
+        netstat_text (str): output of `netstat -rn -f inet` or
+            `netstat -rn -f inet6` (same columns).
+
+    Returns:
+        str or None: the default route's interface when it is physical.
+            When a VPN tunnel holds the default route, the physical
+            interface behind it, guessed from the listing alone: the first
+            physical gateway host route (usually the route to the VPN
+            server), else any physical gateway route. None when the
+            listing names no physical interface. physical_default_card()
+            asks the kernel about the known VPN servers first and only
+            falls back to this guess.
+    """
+    default = None
+    host_gateway = None
+    gateway = None
+    for line in netstat_text.splitlines():
+        fields = line.split()
+        if len(fields) < 4 or fields[0] == 'Destination':
+            continue
+        netif = fields[3]
+        # A default route need not have a gateway (`-iface`, wg-quick).
+        if fields[0] == 'default' and default is None:
+            default = netif
+        if 'G' not in fields[2] or _is_tunnel_interface(netif):
+            continue
+        if 'H' in fields[2] and host_gateway is None:
+            host_gateway = netif
+        if gateway is None:
+            gateway = netif
+    if default is not None and not _is_tunnel_interface(default):
+        return default
+    return host_gateway or gateway
+
+
+def _route_interface(destination):
+    """
+    Ask the kernel which interface traffic to ``destination`` leaves by.
+
+    Args:
+        destination (str): an IPv4 or IPv6 address (validated here; never
+            a name, so no DNS lookup happens).
+
+    Returns:
+        str or None: the interface from `route -n get`, or None.
+    """
+    try:
+        address = ip_address(destination)
+    except ValueError:
+        return None
+    if address.version == 6 and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    if address.version == 6:
+        res = _run('/sbin/route', '-n', 'get', '-inet6', str(address))
+    else:
+        res = _run('/sbin/route', '-n', 'get', str(address))
+    found = re.search(r'^\s*interface:\s*(\S+)', res.stdout, re.M)
+    return found.group(1) if found else None
+
+
+def physical_default_card(vpn_endpoints=()):
+    """
+    Return the physical interface traffic leaves through, VPN or not.
+
+    default_card() names whatever holds the default route, which is a
+    tunnel (tun0, wg0, ng0...) when a full-tunnel VPN replaces the default
+    route. The tray icon must show the link underneath, so this looks past
+    the tunnel:
+
+    1. a physical interface holding the IPv4, else the IPv6, default
+       route is the answer;
+    2. else the interface the kernel routes a VPN server through
+       (``vpn_endpoints``): the encrypted traffic really leaves there;
+    3. else the gateway-route guess of _physical_route_card(), IPv4 then
+       IPv6, for a VPN whose server address is not known;
+    4. else the first interface that is up with an IPv4 or global IPv6
+       address and is not a tunnel, managed NICs first (a bridge comes
+       after them).
+
+    The IPv6 table is only read when IPv4 gave no physical default route,
+    so an IPv4 or dual-stack machine pays for one netstat as before, and
+    an IPv6-only link is still found.
+
+    Args:
+        vpn_endpoints (iterable of str): IPv4 or IPv6 addresses of the
+            servers the connected VPNs talk to (vpn_state.vpn_endpoints()).
+
+    Returns:
+        str or None: the interface name, or None when nothing is connected.
+    """
+    tables = []
+    has_default = False
+    for family in ('inet', 'inet6'):
+        text = _run('netstat', '-rn', '-f', family).stdout
+        tables.append(text)
+        default = _default_route_netif(text)
+        if default is None:
+            continue
+        has_default = True
+        if not _is_tunnel_interface(default):
+            return default
+    if not has_default:
+        return None
+    for endpoint in vpn_endpoints:
+        card = _route_interface(endpoint)
+        if card is not None and not _is_tunnel_interface(card):
+            return card
+    for text in tables:
+        card = _physical_route_card(text)
+        if card is not None:
+            return card
+    snapshot = ifconfig_snapshot()
+    # Managed NICs first, then anything else that is not a tunnel, such as
+    # a bridge whose members hold no address of their own.
+    candidates = list(nics_list(snapshot)) + sorted(snapshot)
+    for nic in dict.fromkeys(candidates):
+        text = snapshot.get(nic, '')
+        if (not _is_tunnel_interface(nic) and not _is_disabled(text)
+                and card_has_address(text)):
+            return nic
+    return None
+
+
 def _is_disabled(ifconfig_text):
     """
     Report whether an interface has been administratively downed.
@@ -504,6 +656,25 @@ def _wireless_state(ifconfig_text, status):
     return {'connection': 'Disconnected', 'ssid': None}
 
 
+def _running_without_media(ifconfig_text):
+    """
+    Report whether an interface with no media is up and running.
+
+    A bridge has no cable of its own, so ifconfig prints no `status:` line
+    for it; the kernel's RUNNING flag is the link state then.
+
+    Args:
+        ifconfig_text (str): that interface's block from ifconfig_snapshot().
+
+    Returns:
+        bool: True when there is no `status:` line and RUNNING is set.
+    """
+    if re.search(r'^\s*status:', ifconfig_text, re.M):
+        return False
+    flags = re.search(r'flags=\w+<([^>]*)>', ifconfig_text)
+    return flags is not None and 'RUNNING' in flags.group(1).split(',')
+
+
 def _wired_state(ifconfig_text):
     """
     Describe what a wired interface is doing.
@@ -518,7 +689,7 @@ def _wired_state(ifconfig_text):
     """
     if _is_disabled(ifconfig_text):
         return {'connection': 'Disabled'}
-    if not card_has_carrier(ifconfig_text):
+    if not card_has_carrier(ifconfig_text) and not _running_without_media(ifconfig_text):
         return {'connection': 'Unplug'}
     if card_has_address(ifconfig_text):
         return {'connection': 'Connected'}
@@ -589,7 +760,7 @@ def _inet_line(ifconfig_text):
     return ''
 
 
-def tray_state():
+def tray_state(vpn_endpoints=()):
     """
     Read only what the tray icon and its tooltip show.
 
@@ -602,8 +773,12 @@ def tray_state():
             _wireless_state or _wired_state reports it, 'ssid' and 'signal'
             filled in for a connected wireless card, and 'tooltip' ready to
             display.
+
+    The card is the physical one (physical_default_card): with a
+    full-tunnel VPN holding the default route the icon still shows the
+    cable or Wi-Fi underneath, and the padlock marks the VPN.
     """
-    card = default_card()
+    card = physical_default_card(vpn_endpoints)
     if card is None:
         return {'card': None, 'kind': None, 'connection': 'Disconnected',
                 'ssid': None, 'signal': None,
