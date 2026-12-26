@@ -102,6 +102,17 @@ def end_wifi_connection(wifi_card, cancel_event):
             _CARD_CANCEL_EVENTS.pop(wifi_card, None)
 
 
+def wifi_connection_active(wifi_card):
+    """Return True while a connection attempt is running on ``wifi_card``.
+
+    Covers the span from begin_wifi_connection() to end_wifi_connection(),
+    unless the attempt was cancelled.
+    """
+    with _CARD_LOCKS_GUARD:
+        cancel_event = _CARD_CANCEL_EVENTS.get(wifi_card)
+    return cancel_event is not None and not cancel_event.is_set()
+
+
 def _cancel_wifi_connection(wifi_card):
     """Signal any pending or in-flight connection worker on wifi_card to abort."""
     with _CARD_LOCKS_GUARD:
@@ -115,7 +126,15 @@ def cancel_wifi_connection(wifi_card):
     _cancel_wifi_connection(validate.interface(wifi_card))
 
 
-def _run(*args, check=False):
+# Bound for the read-only queries the tray and the Wi-Fi Networks window
+# make on every refresh (ifconfig, netstat, sysrc -n). Actions such as
+# `service netif restart` are not bounded: they may legitimately take long.
+_QUERY_TIMEOUT = 5
+# Exit status reported for a query that timed out, as timeout(1) does.
+_TIMED_OUT = 124
+
+
+def _run(*args, check=False, timeout=None):
     """
     Run a command without a shell and return the finished process.
 
@@ -124,11 +143,24 @@ def _run(*args, check=False):
         check (bool): raise CalledProcessError on a non-zero exit. Left False
             where a non-zero exit is a normal answer, such as asking about an
             interface that is not there.
+        timeout (float or None): seconds before the command is killed. A
+            timed-out command is reported as a failure (exit status 124,
+            empty output), which callers already handle like any other.
 
     Returns:
-        subprocess.CompletedProcess: with stdout and stderr captured as text.
+        subprocess.CompletedProcess or SimpleNamespace: args, returncode,
+            stdout and stderr (captured as text).
     """
-    return run(args, capture_output=True, text=True, check=check)
+    try:
+        return run(args, capture_output=True, text=True, check=check,
+                   timeout=timeout)
+    except TimeoutExpired:
+        if check:
+            raise CalledProcessError(_TIMED_OUT, args, '', 'timed out') from None
+        # Same shape as _run_cancellable's results (see commit 59eb2ec).
+        return SimpleNamespace(
+            args=args, returncode=_TIMED_OUT, stdout='', stderr='timed out'
+        )
 
 
 def _spawn_cancellable(cmd, cmd_args):
@@ -220,7 +252,7 @@ def _ifconfig(card):
         str: everything ifconfig printed, or an empty string when the
             interface does not exist.
     """
-    return _run('ifconfig', card).stdout
+    return _run('ifconfig', card, timeout=_QUERY_TIMEOUT).stdout
 
 
 def ifconfig_snapshot():
@@ -234,7 +266,8 @@ def ifconfig_snapshot():
     return {
         match.group(1): match.group(0)
         for match in re.finditer(r'^(\w+):.*?(?=^\w+:|\Z)',
-                                 _run('ifconfig').stdout, re.M | re.S)
+                                 _run('ifconfig', timeout=_QUERY_TIMEOUT).stdout,
+                                 re.M | re.S)
     }
 
 
@@ -264,7 +297,7 @@ def default_card():
         str or None: the interface name, or None when there is no default
             route at all.
     """
-    for line in _run('netstat', '-rn').stdout.splitlines():
+    for line in _run('netstat', '-rn', timeout=_QUERY_TIMEOUT).stdout.splitlines():
         if line.startswith('default'):
             fields = line.split()
             if len(fields) > 3:
@@ -403,7 +436,7 @@ def nics_list(snapshot=None, include_unmanaged=False):
     not_nics_regex = r"(enc|lo|fwe|fwip|tap|plip|pfsync|pflog|ipfw|tun|sl|" \
         r"faith|ppp|bridge|wg|ng|gre|gif|epair)[0-9]+[a-z]?(\s*)|vm-[a-z]+(\s*)"
     if snapshot is None:
-        nics = _run('ifconfig', '-l').stdout.strip()
+        nics = _run('ifconfig', '-l', timeout=_QUERY_TIMEOUT).stdout.strip()
     else:
         nics = ' '.join(snapshot)
     candidates = sorted(re.sub(not_nics_regex, '', nics).strip().split())
@@ -673,7 +706,7 @@ def _rc_conf_value(name):
     Returns:
         str: trimmed value, or an empty string when unset or unreadable.
     """
-    res = _run('sysrc', '-n', name)
+    res = _run('sysrc', '-n', name, timeout=_QUERY_TIMEOUT)
     if res.returncode != 0:
         return ''
     return res.stdout.strip()
@@ -2691,7 +2724,7 @@ def _scan_networks_ifconfig(wifi_card):
     control socket is unavailable.
     """
     wifi_card = validate.interface(wifi_card)
-    res = _run('ifconfig', '-v', wifi_card, 'list', 'scan')
+    res = _run('ifconfig', '-v', wifi_card, 'list', 'scan', timeout=_QUERY_TIMEOUT)
     if res.returncode != 0 or not res.stdout:
         return {}
     networks = {}
