@@ -1,128 +1,759 @@
 # SOME DESCRIPTIVE TITLE.
 # Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
-# This file is distributed under the same license as the PACKAGE package.
+# This file is distributed under the same license as the networkmgr package.
 # FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: PACKAGE VERSION\n"
+"Project-Id-Version: networkmgr 7.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-11 21:33-0300\n"
+"POT-Creation-Date: 2026-12-29 23:05+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "Language: \n"
 "MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=CHARSET\n"
+"Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: NetworkMgr/trayicon.py:173
-msgid "WireGuard VPN"
+#: NetworkMgr/configuration.py:106 NetworkMgr/configuration.py:1905
+#: NetworkMgr/vpn_dialog.py:258
+msgid "Connected"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:182
+#: NetworkMgr/configuration.py:107
+msgid "Connecting"
+msgstr ""
+
+#: NetworkMgr/configuration.py:108 NetworkMgr/vpn_dialog.py:258
+msgid "Disconnected"
+msgstr ""
+
+#: NetworkMgr/configuration.py:109 NetworkMgr/configuration.py:1907
+msgid "Disabled"
+msgstr ""
+
+#: NetworkMgr/configuration.py:110
+msgid "Unplug"
+msgstr ""
+
+#: NetworkMgr/configuration.py:111 NetworkMgr/configuration.py:2203
+#: NetworkMgr/configuration.py:2250
+msgid "Unmanaged"
+msgstr ""
+
+#: NetworkMgr/configuration.py:112 NetworkMgr/configuration.py:536
+#: NetworkMgr/configuration.py:702
+msgid "Manual"
+msgstr ""
+
+#: NetworkMgr/configuration.py:113 NetworkMgr/configuration.py:533
+msgid "DHCP"
+msgstr ""
+
+#: NetworkMgr/configuration.py:114 NetworkMgr/configuration.py:698
+msgid "SLAAC"
+msgstr ""
+
+#: NetworkMgr/configuration.py:115 NetworkMgr/configuration.py:1909
+msgid "Saved"
+msgstr ""
+
+#: NetworkMgr/configuration.py:278 NetworkMgr/configuration.py:1145
+msgid "Static Route Network"
+msgstr ""
+
+#: NetworkMgr/configuration.py:280 NetworkMgr/configuration.py:1147
+msgid "Static Route Gateway"
+msgstr ""
+
+#: NetworkMgr/configuration.py:290 NetworkMgr/configuration.py:1151
+msgid "IPv6 Static Route Prefix"
+msgstr ""
+
+#: NetworkMgr/configuration.py:294 NetworkMgr/configuration.py:1155
+msgid "IPv6 Static Route Gateway"
+msgstr ""
+
+#: NetworkMgr/configuration.py:487
+msgid "Network Configuration"
+msgstr ""
+
+#: NetworkMgr/configuration.py:523 NetworkMgr/configuration.py:688
+msgid "Interface:"
+msgstr ""
+
+#: NetworkMgr/configuration.py:544 NetworkMgr/vpn_dialog.py:888
+msgid "IPv4 Method:"
+msgstr ""
+
+#: NetworkMgr/configuration.py:555 NetworkMgr/configuration.py:724
+#: NetworkMgr/configuration.py:1099 NetworkMgr/configuration.py:1109
+msgid "Address"
+msgstr ""
+
+#: NetworkMgr/configuration.py:558 NetworkMgr/configuration.py:869
+msgid "Subnet Mask"
+msgstr ""
+
+#: NetworkMgr/configuration.py:561 NetworkMgr/configuration.py:730
+#: NetworkMgr/configuration.py:869 NetworkMgr/configuration.py:936
+#: NetworkMgr/configuration.py:1112 NetworkMgr/configuration.py:1394
+#: NetworkMgr/vpn_dialog.py:966 NetworkMgr/vpn_dialog.py:1134
+msgid "Gateway"
+msgstr ""
+
+#: NetworkMgr/configuration.py:590 NetworkMgr/configuration.py:754
+msgid "Primary DNS Servers:"
+msgstr ""
+
+#: NetworkMgr/configuration.py:595 NetworkMgr/configuration.py:759
+msgid "Secondary DNS Servers:"
+msgstr ""
+
+#: NetworkMgr/configuration.py:621 NetworkMgr/configuration.py:774
+msgid "Search domains:"
+msgstr ""
+
+#: NetworkMgr/configuration.py:713 NetworkMgr/vpn_dialog.py:1075
+msgid "IPv6 Method:"
+msgstr ""
+
+#: NetworkMgr/configuration.py:727 NetworkMgr/configuration.py:936
+msgid "Prefix Length"
+msgstr ""
+
+#: NetworkMgr/configuration.py:824 NetworkMgr/vpn_dialog.py:478
+msgid "Save"
+msgstr ""
+
+#: NetworkMgr/configuration.py:829 NetworkMgr/vpn_dialog.py:474
+msgid "Cancel"
+msgstr ""
+
+#: NetworkMgr/configuration.py:838 NetworkMgr/vpn_dialog.py:657
+#: NetworkMgr/vpn_dialog.py:1531
+msgid "IPv4 Settings"
+msgstr ""
+
+#: NetworkMgr/configuration.py:842 NetworkMgr/vpn_dialog.py:661
+#: NetworkMgr/vpn_dialog.py:1532
+msgid "IPv6 Settings"
+msgstr ""
+
+#: NetworkMgr/configuration.py:847
+msgid "VPN Settings"
+msgstr ""
+
+#: NetworkMgr/configuration.py:862
+msgid "Static Routes (IPv4):"
+msgstr ""
+
+#: NetworkMgr/configuration.py:869
+msgid "Destination Network"
+msgstr ""
+
+#: NetworkMgr/configuration.py:885
+msgid "Network (10.8.0.0)"
+msgstr ""
+
+#: NetworkMgr/configuration.py:887
+msgid "Mask (255.255.255.0)"
+msgstr ""
+
+#: NetworkMgr/configuration.py:889
+msgid "Gateway (192.168.1.1)"
+msgstr ""
+
+#: NetworkMgr/configuration.py:891 NetworkMgr/configuration.py:959
+msgid "Add Route"
+msgstr ""
+
+#: NetworkMgr/configuration.py:893 NetworkMgr/configuration.py:961
+#: NetworkMgr/vpn_dialog.py:998 NetworkMgr/vpn_dialog.py:1163
+msgid "Remove"
+msgstr ""
+
+#: NetworkMgr/configuration.py:929
+msgid "Static Routes (IPv6):"
+msgstr ""
+
+#: NetworkMgr/configuration.py:936
+msgid "Destination Prefix"
+msgstr ""
+
+#: NetworkMgr/configuration.py:952
+msgid "Prefix (fd00:10::)"
+msgstr ""
+
+#: NetworkMgr/configuration.py:957
+msgid "Gateway (fd00::1)"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1090
 #, python-format
-msgid "%s Connected"
+msgid "\"%s\" is not one of this system's interfaces."
 msgstr ""
 
-#: NetworkMgr/trayicon.py:185 NetworkMgr/trayicon.py:219
-#: NetworkMgr/trayicon.py:230
+#: NetworkMgr/configuration.py:1115
+msgid "Primary DNS Server"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1116
+msgid "Secondary DNS Server"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1126
+msgid "IPv6 Address"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1129
+msgid "IPv6 Gateway"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1131
+msgid "IPv6 DNS Server"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1138
+#, python-format
+msgid ""
+"IPv6 Gateway: the \"%(zone)s\" zone does not match the interface being "
+"configured, %(nic)s."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1170
+msgid "Invalid network setting"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1392
+msgid "Name"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1393 NetworkMgr/configuration.py:2082
+msgid "Type"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1395 NetworkMgr/configuration.py:1803
+#: NetworkMgr/configuration.py:2084
+msgid "Status"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1414 NetworkMgr/configuration.py:2114
+msgid "Import VPN..."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1418
+msgid "New OpenVPN"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1422
+msgid "New IPsec / L2TP"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1426
+msgid "Edit"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1430 NetworkMgr/configuration.py:2134
+#: NetworkMgr/configuration.py:2442
+msgid "Connect / Disconnect"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1434
+msgid "Delete"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1669 NetworkMgr/trayicon.py:458
+msgid "OpenVPN"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1670
+msgid "Compatible with OpenVPN servers (.ovpn / TLS / Password / Static Key)."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1674
+msgid "Layer 2 Tunneling Protocol (L2TP / IPsec)"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1676
+msgid ""
+"Compatible with Windows Server VPN, MikroTik, Ubiquiti, FortiGate, and L2TP/"
+"IPsec gateways."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1682
+msgid "IPsec / IKEv2 (StrongSwan — EAP / Windows Server IKEv2)"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1683
+msgid ""
+"Compatible with Windows Server Always On VPN and IKEv2 EAP-MSCHAPv2 gateways."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1687
+msgid "IPsec / IKEv2 with Pre-Shared Key (PSK)"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1688
+msgid "Standard IKEv2 tunnel authenticated with a Pre-Shared Key."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1692
+msgid "IPsec / IKEv2 with X.509 Certificates"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1693
+msgid "Standard IKEv2 tunnel authenticated with client and CA certificates."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1697
+msgid "Cisco Compatible VPN (IPsec / IKEv1 XAuth + PSK)"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1698
+msgid "Compatible with Cisco IPsec / IKEv1 XAuth gateways."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1702
+msgid "WireGuard"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1703
+msgid "Modern high-performance WireGuard VPN tunnel (wg-quick)."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1707
+msgid "Import a saved VPN configuration..."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1708
+msgid "Import an existing .ovpn, .conf, .ipsec, or .sswan configuration file."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1714
+msgid "Choose a Connection Type"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1722
+msgid "Create..."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1729
+msgid "Select the type of VPN connection you wish to create or import:"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1769
+msgid "Saved Wi-Fi Networks"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1784
+msgid ""
+"Manage saved wireless networks. Select one or more networks to forget their "
+"credentials."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1801
+msgid "Network (SSID)"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1802 NetworkMgr/vpn_dialog.py:1206
+msgid "Interface"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1825
+msgid "Refresh"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1829 NetworkMgr/configuration.py:1881
+msgid "Forget Network"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1831 NetworkMgr/configuration.py:1876
+msgid "Remove the selected wireless network(s) from saved credentials"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1836 NetworkMgr/configuration.py:2157
+msgid "Close"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1870
+msgid ""
+"wpa_supplicant is not running on the selected interface; enable Wi-Fi to "
+"forget saved networks."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1879
+#, python-format
+msgid "Forget %d Networks"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1924
+msgid "Saved (daemon offline)"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1933
+#, python-format
+msgid ""
+"wpa_supplicant is unavailable on %s; saved networks could not be loaded."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1940
+#, python-format
+msgid "1 saved Wi-Fi network (wpa_supplicant offline on %s; read from config)."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1945
+#, python-format
+msgid ""
+"%(count)d saved Wi-Fi networks (wpa_supplicant offline on %(nics)s; read "
+"from config)."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1952
+#, python-format
+msgid "1 saved Wi-Fi network (wpa_supplicant unavailable on %s)."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1956
+#, python-format
+msgid ""
+"%(count)d saved Wi-Fi networks (wpa_supplicant unavailable on %(nics)s)."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1961
+msgid "No saved Wi-Fi networks found."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1963
+msgid "1 saved Wi-Fi network."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1965
+#, python-format
+msgid "%d saved Wi-Fi networks."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1977
+#, python-format
+msgid "Forget Wi-Fi network \"%s\"?"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1979
+#, python-format
+msgid ""
+"Saved credentials for \"%(ssid)s\" on %(nic)s will be removed. You will need "
+"to re-enter the password to connect again."
+msgstr ""
+
+#: NetworkMgr/configuration.py:1985
+#, python-format
+msgid " (+%d more)"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1986
+#, python-format
+msgid "Forget %d saved Wi-Fi networks?"
+msgstr ""
+
+#: NetworkMgr/configuration.py:1988
+#, python-format
+msgid ""
+"Saved credentials for %s will be removed. You will need to re-enter "
+"passwords to connect again."
+msgstr ""
+
+#: NetworkMgr/configuration.py:2028
+msgid "Could not forget some networks"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2031
+#, python-format
+msgid "Failed to remove: %s"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2048
+msgid "Network Connections — Settings"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2081
+msgid "Connection / Interface"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2083
+msgid "IP / Gateway"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2104
+msgid "+ Add VPN..."
+msgstr ""
+
+#: NetworkMgr/configuration.py:2107
+msgid ""
+"Create a new VPN connection (OpenVPN, L2TP/IPsec, IKEv2, WireGuard) or "
+"import a file"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2117
+msgid ""
+"Import an OpenVPN (.ovpn/.conf), WireGuard (.conf), or IPsec (.ipsec/.sswan) "
+"file"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2124
+msgid "Configure / Edit"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2127
+msgid ""
+"Configure IPv4, IPv6, DNS, Static Routes, or VPN settings for the selected "
+"item"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2138 NetworkMgr/configuration.py:2450
+msgid "Ignore Interface"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2140
+msgid "Exclude or include the selected interface from NetworkMgr management"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2145
+msgid "Saved Wi-Fi..."
+msgstr ""
+
+#: NetworkMgr/configuration.py:2147
+msgid "View and forget saved Wi-Fi networks"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2152
+msgid "– Delete"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2153
+msgid "Delete the selected VPN connection"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2186
+msgid "Ethernet"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2197
+#, python-format
+msgid "%(ip)s (GW %(gw)s)"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2220
+msgid "Ethernet (802.3)"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2236
+msgid "Wi-Fi"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2265
+msgid "Wi-Fi (802.11)"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2280
+msgid "VPN Connections"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2404 NetworkMgr/configuration.py:2416
+#, python-format
+msgid "Enable %s"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2406
+#, python-format
+msgid "Enable wireless interface %s"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2409 NetworkMgr/configuration.py:2420
+#: NetworkMgr/configuration.py:2426
 #, python-format
 msgid "Disable %s"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:189
+#: NetworkMgr/configuration.py:2411
 #, python-format
-msgid "%s Disconnected"
+msgid "Disable wireless interface %s"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:192 NetworkMgr/trayicon.py:212
-msgid "Enable"
-msgstr ""
-
-#: NetworkMgr/trayicon.py:198
-msgid "Ethernet Network"
-msgstr ""
-
-#: NetworkMgr/trayicon.py:209
+#: NetworkMgr/configuration.py:2417
 #, python-format
-msgid "Wired %s Disabled"
+msgid "Enable interface %s"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:216
+#: NetworkMgr/configuration.py:2422
 #, python-format
-msgid "Wired %s Connected"
+msgid "Interface %s has no cable connected"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:223 NetworkMgr/trayicon.py:234
-#: NetworkMgr/trayicon.py:281
+#: NetworkMgr/configuration.py:2427
+#, python-format
+msgid "Disable interface %s"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2434 NetworkMgr/trayicon.py:284
+msgid "Disconnect"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2434 NetworkMgr/trayicon.py:283
+msgid "Connect"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2436
+msgid "Disconnect the selected VPN connection"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2438
+msgid "Connect the selected VPN connection"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2444
+msgid "Enable or disable the selected interface, or connect/disconnect a VPN"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2450
+msgid "Manage Interface"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2557
+msgid "Could not open VPN configuration"
+msgstr ""
+
+#: NetworkMgr/configuration.py:2682
+msgid "Connection Error"
+msgstr ""
+
+#: NetworkMgr/trayicon.py:285
+msgid "Configure"
+msgstr ""
+
+#: NetworkMgr/trayicon.py:331
+#, python-format
+msgid "Disconnect %s"
+msgstr ""
+
+#: NetworkMgr/trayicon.py:331
+#, python-format
+msgid "Connect %s"
+msgstr ""
+
+#: NetworkMgr/trayicon.py:346 NetworkMgr/trayicon.py:605
 #, python-format
 msgid "Configure %s"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:227
-#, python-format
-msgid "Wired %s Disconnected"
+#: NetworkMgr/trayicon.py:428
+msgid "WireGuard VPN"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:238
+#: NetworkMgr/trayicon.py:499
+msgid "IPsec / L2TP VPN"
+msgstr ""
+
+#: NetworkMgr/trayicon.py:535
+msgid "Ethernet Network"
+msgstr ""
+
+#: NetworkMgr/trayicon.py:545
+#, python-format
+msgid "Wired %s (%s)"
+msgstr ""
+
+#: NetworkMgr/trayicon.py:567
 #, python-format
 msgid "Wired %s Unplug"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:246
+#: NetworkMgr/trayicon.py:575
 #, python-format
 msgid "WiFi %s Disabled"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:249
+#: NetworkMgr/trayicon.py:578
 #, python-format
 msgid "Enable Wifi %s"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:254
+#: NetworkMgr/trayicon.py:583
 #, python-format
 msgid "WiFi %s Disconnected"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:259 NetworkMgr/trayicon.py:278
+#: NetworkMgr/trayicon.py:587 NetworkMgr/trayicon.py:609
 #, python-format
 msgid "Disable Wifi %s"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:265
+#: NetworkMgr/trayicon.py:593
 #, python-format
 msgid "WiFi %s Connected"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:271
+#: NetworkMgr/trayicon.py:604
 #, python-format
 msgid "Disconnect from %s"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:287
+#: NetworkMgr/trayicon.py:615
+msgid "Settings"
+msgstr ""
+
+#: NetworkMgr/trayicon.py:619
+msgid "Import VPN Configuration..."
+msgstr ""
+
+#: NetworkMgr/trayicon.py:623
 msgid "Restart Networking"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:290
+#: NetworkMgr/trayicon.py:626
 msgid "Close Network Manager"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:312
+#: NetworkMgr/trayicon.py:648
 #, python-format
 msgid "%s (WPA3 only)"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:349
+#: NetworkMgr/trayicon.py:686
 msgid "Available Connections"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:367
-msgid "Forget Network"
+#: NetworkMgr/trayicon.py:705
+msgid "Scanning..."
 msgstr ""
 
-#: NetworkMgr/trayicon.py:835
+#: NetworkMgr/trayicon.py:721
+msgid "No wireless networks found"
+msgstr ""
+
+#: NetworkMgr/trayicon.py:969 NetworkMgr/trayicon.py:1045
+#: NetworkMgr/trayicon.py:1113 NetworkMgr/trayicon.py:1681
+#, python-format
+msgid "Could not connect to %s"
+msgstr ""
+
+#: NetworkMgr/trayicon.py:1396 NetworkMgr/trayicon.py:1935
+#, python-format
+msgid "%s Enterprise Authentication Failed"
+msgstr ""
+
+#: NetworkMgr/trayicon.py:1400 NetworkMgr/trayicon.py:1728
+#, python-format
+msgid "Could not connect to %s. Try again."
+msgstr ""
+
+#: NetworkMgr/trayicon.py:1444 NetworkMgr/trayicon.py:1849
+#, python-format
+msgid "Connecting to %s..."
+msgstr ""
+
+#: NetworkMgr/trayicon.py:1669
 #, python-format
 msgid ""
 "%(card)s did not associate with %(ssid)s before timing out.\n"
@@ -130,113 +761,690 @@ msgid ""
 "A weak signal is the usual cause."
 msgstr ""
 
-#: NetworkMgr/trayicon.py:839
+#: NetworkMgr/trayicon.py:1674
+#, python-format
+msgid ""
+"NetworkMgr needs root privileges to connect on %s.\n"
+"\n"
+"Please run it with: sudo networkmgr"
+msgstr ""
+
+#: NetworkMgr/trayicon.py:1678
 #, python-format
 msgid "wpa_supplicant did not accept the request on %s."
 msgstr ""
 
-#: NetworkMgr/trayicon.py:842
-#, python-format
-msgid "Could not connect to %s"
-msgstr ""
-
-#: NetworkMgr/trayicon.py:873
+#: NetworkMgr/trayicon.py:1714
 msgid "Wi-Fi Network Authentication Required"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:886
-#, python-format
-msgid "Could not connect to %s. Try again."
-msgstr ""
-
-#: NetworkMgr/trayicon.py:888
+#: NetworkMgr/trayicon.py:1730
 #, python-format
 msgid "Authentication required by %s Wi-Fi Network"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:890 NetworkMgr/trayicon.py:1086
+#: NetworkMgr/trayicon.py:1732 NetworkMgr/trayicon.py:2006
+#: NetworkMgr/vpn_dialog.py:628 NetworkMgr/vpn_dialog.py:1375
+#: NetworkMgr/vpn_dialog.py:1871
 msgid "Password:"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:893
+#: NetworkMgr/trayicon.py:1739 NetworkMgr/vpn_dialog.py:1877
 msgid "Show password"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1014
+#: NetworkMgr/trayicon.py:1925
 msgid "Enterprise Wi-Fi Authentication"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1023
-#, python-format
-msgid "%s Enterprise Authentication Failed"
-msgstr ""
-
-#: NetworkMgr/trayicon.py:1025
+#: NetworkMgr/trayicon.py:1937
 #, python-format
 msgid "Enterprise Authentication for %s"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1029
+#: NetworkMgr/trayicon.py:1941
 #, python-format
 msgid "Security: %s"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1041
+#: NetworkMgr/trayicon.py:1953
 msgid "EAP Method:"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1054
+#: NetworkMgr/trayicon.py:1966
 msgid "Inner Auth:"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1067
+#: NetworkMgr/trayicon.py:1979 NetworkMgr/vpn_dialog.py:618
+#: NetworkMgr/vpn_dialog.py:1365 NetworkMgr/vpn_dialog.py:1865
 msgid "Username:"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1076
+#: NetworkMgr/trayicon.py:1992
 msgid "Anonymous ID:"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1080
+#: NetworkMgr/trayicon.py:1996
 msgid "Optional - for privacy"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1094
+#: NetworkMgr/trayicon.py:2018 NetworkMgr/vpn_dialog.py:606
+#: NetworkMgr/vpn_dialog.py:636 NetworkMgr/vpn_dialog.py:1230
+#: NetworkMgr/vpn_dialog.py:1265 NetworkMgr/vpn_dialog.py:1354
+#: NetworkMgr/vpn_dialog.py:1382 NetworkMgr/vpn_dialog.py:1443
 msgid "Show"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1103
+#: NetworkMgr/trayicon.py:2027 NetworkMgr/vpn_dialog.py:579
+#: NetworkMgr/vpn_dialog.py:1403
 msgid "CA Certificate:"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1108
+#: NetworkMgr/trayicon.py:2032
 msgid "Select CA Certificate"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1116
+#: NetworkMgr/trayicon.py:2040
 msgid "Certificates (*.pem, *.crt, *.cer)"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1128
+#: NetworkMgr/trayicon.py:2052
 msgid "Client Cert:"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1132
+#: NetworkMgr/trayicon.py:2056
 msgid "Select Client Certificate"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1143
+#: NetworkMgr/trayicon.py:2067 NetworkMgr/vpn_dialog.py:593
+#: NetworkMgr/vpn_dialog.py:1224
 msgid "Private Key:"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1147
+#: NetworkMgr/trayicon.py:2071
 msgid "Select Private Key"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1151
+#: NetworkMgr/trayicon.py:2075
 msgid "Key files (*.pem, *.key, *.p12)"
 msgstr ""
 
-#: NetworkMgr/trayicon.py:1163
+#: NetworkMgr/trayicon.py:2087 NetworkMgr/vpn_dialog.py:599
 msgid "Key Password:"
+msgstr ""
+
+#: NetworkMgr/validate.py:55
+#, python-format
+msgid "\"%s\" is not a valid interface name."
+msgstr ""
+
+#: NetworkMgr/validate.py:93
+#, python-format
+msgid "%(field)s: \"%(text)s\" is not a valid IPv4 address."
+msgstr ""
+
+#: NetworkMgr/validate.py:115
+#, python-format
+msgid "Subnet Mask: \"%s\" is not a valid netmask."
+msgstr ""
+
+#: NetworkMgr/validate.py:151
+#, python-format
+msgid "%(field)s: \"%(text)s\" is not a valid IPv6 address."
+msgstr ""
+
+#: NetworkMgr/validate.py:187
+#, python-format
+msgid "%(field)s: \"%(text)s\" is not a valid IP address."
+msgstr ""
+
+#: NetworkMgr/validate.py:208
+#, python-format
+msgid "Prefix Length: \"%s\" must be a number from 1 to 128."
+msgstr ""
+
+#: NetworkMgr/validate.py:234
+#, python-format
+msgid "Search domains: \"%s\" is not a valid domain name."
+msgstr ""
+
+#: NetworkMgr/validate.py:240
+#, python-format
+msgid ""
+"Search domains: at most %(max_domains)d domains and %(max_length)d "
+"characters are allowed."
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:320
+msgid "Import VPN Configuration"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:330
+msgid "VPN Configurations (*.ovpn, *.conf, *.ipsec, *.sswan)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:338
+msgid "OpenVPN Configurations (*.ovpn, *.conf)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:344
+msgid "IPsec / StrongSwan / L2TP (*.conf, *.ipsec, *.sswan)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:351 NetworkMgr/vpn_dialog.py:522
+msgid "All Files (*)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:379
+msgid "Could not import VPN configuration"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:393
+msgid "Certificates (TLS)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:394
+msgid "Password"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:395
+msgid "Certificates with Password (TLS)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:396
+msgid "Static Key"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:400 NetworkMgr/vpn_dialog.py:411
+#: NetworkMgr/vpn_dialog.py:770
+msgid "None"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:401
+msgid "LZO Adaptive (comp-lzo)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:402
+msgid "LZO (comp-lzo yes)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:403
+msgid "LZO Disabled (comp-lzo no)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:404
+msgid "LZO (compress lzo)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:405
+msgid "LZ4 (compress lz4)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:406
+msgid "LZ4 v2 (compress lz4-v2)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:407
+msgid "Framing only (stub-v2)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:412
+msgid "TLS-Auth"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:413
+msgid "TLS-Crypt"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:414
+msgid "TLS-Crypt v2"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:418
+msgid "VPN Connection Editor"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:442
+msgid "Connection Name:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:449
+msgid "VPN Type:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:505
+msgid "Inline (extracted from profile)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:509
+msgid "None selected"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:554
+msgid "Gateway:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:563
+msgid "Authentication Type:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:586
+msgid "User Certificate:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:634
+msgid "Leave blank to ask on connect"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:649
+msgid "Static Key:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:653
+msgid "VPN"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:670
+msgid "Gateway Port:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:677 NetworkMgr/vpn_dialog.py:1308
+msgid "Protocol:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:688
+msgid "Virtual Device:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:691
+msgid "TUN (Routed IP Tunnel)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:692
+msgid "TAP (Bridged Ethernet)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:698
+msgid "Compression:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:711
+msgid "Tunnel MTU:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:714
+msgid "Default (1500)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:720
+msgid "Restrict TCP Maximum Segment Size (mssfix)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:727
+msgid "Randomize remote hosts (remote-random)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:732
+msgid "Advanced"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:741
+msgid "Cipher:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:750
+msgid "Data Ciphers:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:758
+msgid "HMAC Auth:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:767
+msgid "Verify Peer Cert:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:771
+msgid "Server (remote-cert-tls server)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:772
+msgid "Client (remote-cert-tls client)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:777
+msgid "Verify X.509 Name:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:784
+msgid "Min TLS Version:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:788
+msgid "Default"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:793
+msgid "TLS Auth Mode:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:804
+msgid "TLS Key File:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:809
+msgid "Key Direction:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:812
+msgid "Default / None"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:820
+msgid "Security & TLS"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:829
+msgid "Proxy Type:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:832
+msgid "Not Required"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:840
+msgid "Proxy Server:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:848
+msgid "Proxy Port:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:855
+msgid "Proxy Username:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:862
+msgid "Proxy Password:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:876
+msgid "Proxies"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:890 NetworkMgr/vpn_dialog.py:1077
+msgid "Automatic (VPN)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:891
+msgid "Manual (Static IPv4)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:902
+msgid "IPv4 Address:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:909
+msgid "Netmask / Peer IP:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:916
+msgid "IPv4 Gateway:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:919
+msgid "Optional (e.g. 10.8.0.1)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:930 NetworkMgr/vpn_dialog.py:1237
+msgid "DNS Servers:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:942
+msgid "Search Domains:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:950
+msgid "Static Routes (IPv4)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:964
+msgid "Address / Network"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:965
+msgid "Netmask / Prefix"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:967 NetworkMgr/vpn_dialog.py:994
+#: NetworkMgr/vpn_dialog.py:1135 NetworkMgr/vpn_dialog.py:1159
+msgid "Metric"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:987
+msgid "Network (e.g. 192.168.10.0)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:989
+msgid "Netmask (255.255.255.0 or 24)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:991
+msgid "Gateway (vpn_gateway)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:996 NetworkMgr/vpn_dialog.py:1161
+msgid "Add"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1010
+msgid "Route all traffic through VPN (redirect-gateway)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1017
+msgid "Ignore automatically obtained routes (route-nopull)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1078
+msgid "Manual (Static IPv6)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1079
+msgid "Disabled / Ignore"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1087
+msgid "IPv6 Address:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1095
+msgid "Prefix Length:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1102
+msgid "IPv6 Gateway / Peer:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1116
+msgid "Static Routes (IPv6)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1133
+msgid "Destination (CIDR)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1154
+msgid "Network (e.g. fd00:10::/64)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1156
+msgid "Gateway (optional)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1209
+msgid "Tunnel Name:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1216
+msgid "IPv4 / IPv6 Addresses:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1243
+msgid "MTU:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1249
+msgid "Peer & Routed Networks"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1252
+msgid "Public Key:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1259
+msgid "Preshared Key:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1272
+msgid "Endpoint:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1279
+msgid "Allowed IPs (Routes):"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1285
+msgid "Persistent Keepalive:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1305
+msgid "Gateway & Protocol"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1321
+msgid "Gateway (Server):"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1329
+msgid "Remote ID (Optional):"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1336
+msgid "Local ID / Group Name:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1338
+msgid "Optional client ID or IPsec group"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1343
+msgid "Authentication"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1347
+msgid "Pre-Shared Key (PSK):"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1393
+msgid "NT Domain (Windows AD):"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1396
+msgid "Optional (e.g. CORP)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1407
+msgid "Optional path to CA .pem/.crt"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1414
+msgid "Client Certificate:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1425
+msgid "Client Private Key:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1436
+msgid "Private Key Password:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1452
+msgid "IPsec / L2TP"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1461
+msgid "IPsec Phase 1 (IKE) & Phase 2 (ESP)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1464
+msgid "Phase 1 Algorithms (IKE):"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1471
+msgid "Phase 2 Algorithms (ESP):"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1479
+msgid "Use IKEv1 Aggressive Mode"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1485
+msgid "L2TP / PPP Settings (Windows Server / mpd5)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1488
+msgid "L2TP UDP Port:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1494
+msgid "PPP MTU:"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1501
+msgid "Allow MSCHAPv2 authentication (Recommended for Windows Server)"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1507
+msgid "Allow CHAP authentication"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1512
+msgid "Allow PAP authentication"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1518
+msgid "Require MPPE point-to-point encryption"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1525
+msgid "Use this VPN connection as default route"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1530
+msgid "Phase 1/2 & PPP"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1609
+msgid "Overwrite existing VPN connection?"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1612
+#, python-format
+msgid ""
+"A VPN connection with profile ID \"%s\" already exists. Do you want to "
+"replace it?"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1836
+msgid "Invalid VPN configuration"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1848
+msgid "VPN Authentication Required"
+msgstr ""
+
+#: NetworkMgr/vpn_dialog.py:1857
+#, python-format
+msgid "Authentication required for VPN %s"
 msgstr ""
