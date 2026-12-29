@@ -11,7 +11,9 @@ checked by NetworkMgr.validate first, since rc.conf runs as shell code.
 
 import gettext
 import os
+from platform import system
 import re
+import sys
 import threading
 from subprocess import DEVNULL, PIPE, run
 
@@ -90,7 +92,10 @@ from NetworkMgr.vpn_dialog import (
     show_wireguard_not_installed_alert,
 )
 
-gettext.bindtextdomain('NetworkMgr', '/usr/local/share/locale')
+_LOCALE_DIR = os.path.join(
+    '/usr/local' if system() == 'FreeBSD' else sys.prefix, 'share', 'locale'
+)
+gettext.bindtextdomain('NetworkMgr', _LOCALE_DIR)
 gettext.textdomain('NetworkMgr')
 _ = gettext.gettext
 
@@ -270,9 +275,9 @@ def save_interface_routes(nic, ipv4_routes, ipv6_routes, target_dir=INTERFACE_RO
         mask = (rt.get('netmask') or '').strip()
         gw = (rt.get('gateway') or '').strip()
         if net and mask and gw:
-            net_ok = validate.ipv4_address(net, 'Static Route Network')
+            net_ok = validate.ipv4_address(net, _('Static Route Network'))
             mask_ok = validate.ipv4_netmask(mask)
-            gw_ok = validate.ipv4_address(gw, 'Static Route Gateway')
+            gw_ok = validate.ipv4_address(gw, _('Static Route Gateway'))
             valid_r4.append((net_ok, mask_ok, gw_ok))
             lines.append(f'ipv4_route = {net_ok},{mask_ok},{gw_ok}')
     valid_r6 = []
@@ -281,9 +286,13 @@ def save_interface_routes(nic, ipv4_routes, ipv6_routes, target_dir=INTERFACE_RO
         plen = (rt6.get('prefixlen') or '64').strip().lstrip('/')
         gw6 = (rt6.get('gateway') or '').strip()
         if net6 and gw6:
-            net6_ok = validate.ipv6_address(net6.split('/')[0], 'IPv6 Static Route Prefix')
+            net6_ok = validate.ipv6_address(
+                net6.split('/')[0], _('IPv6 Static Route Prefix')
+            )
             plen_ok = validate.ipv6_prefixlen(plen)
-            gw6_ok = validate.ipv6_address(gw6, 'IPv6 Static Route Gateway', allow_scope=True)
+            gw6_ok = validate.ipv6_address(
+                gw6, _('IPv6 Static Route Gateway'), allow_scope=True
+            )
             valid_r6.append((net6_ok, plen_ok, gw6_ok))
             lines.append(f'ipv6_route = {net6_ok},{plen_ok},{gw6_ok}')
     lines.append('')
@@ -1077,7 +1086,9 @@ class NetCardConfigWindow(Gtk.Window):
         """
         nic = validate.interface(self.current_settings["Active Interface"])
         if nic not in self.nics:
-            raise ValueError(f'"{nic}" is not one of this system\'s interfaces.')
+            raise ValueError(
+                _('"%s" is not one of this system\'s interfaces.') % nic
+            )
         settings = {'nic': nic, 'inet': '', 'netmask': ''}
         if self.method == 'DHCP':
             # Saving DHCP briefly puts the current address back while
@@ -1085,7 +1096,7 @@ class NetCardConfigWindow(Gtk.Window):
             # ifconfig reported, so an empty or odd value just skips that.
             try:
                 settings['inet'] = validate.ipv4_address(
-                    self.ip_input_address_entry.get_text(), 'Address')
+                    self.ip_input_address_entry.get_text(), _('Address'))
                 settings['netmask'] = validate.ipv4_netmask(
                     self.ip_input_mask_entry.get_text())
             except ValueError:
@@ -1095,14 +1106,14 @@ class NetCardConfigWindow(Gtk.Window):
             dns2 = self.secondary_dns_entry.get_text().strip()
             settings.update({
                 'inet': validate.ipv4_address(
-                    self.ip_input_address_entry.get_text(), 'Address'),
+                    self.ip_input_address_entry.get_text(), _('Address')),
                 'netmask': validate.ipv4_netmask(
                     self.ip_input_mask_entry.get_text()),
-                'defaultrouter': validate.ipv4_address(gateway, 'Gateway')
+                'defaultrouter': validate.ipv4_address(gateway, _('Gateway'))
                 if gateway else '',
                 'dns1': validate.ip_address(
-                    self.prymary_dns_entry.get_text(), 'Primary DNS Server'),
-                'dns2': validate.ip_address(dns2, 'Secondary DNS Server')
+                    self.prymary_dns_entry.get_text(), _('Primary DNS Server')),
+                'dns2': validate.ip_address(dns2, _('Secondary DNS Server'))
                 if dns2 else '',
                 'search': validate.search_domains(self.search_entry.get_text()),
             })
@@ -1112,29 +1123,37 @@ class NetCardConfigWindow(Gtk.Window):
             dns6 = self.prymary_dns_entry6.get_text().strip()
             settings.update({
                 'inet6': validate.ipv6_address(
-                    self.ip_input_address_entry6.get_text(), 'IPv6 Address'),
+                    self.ip_input_address_entry6.get_text(), _('IPv6 Address')),
                 'prefixlen': validate.ipv6_prefixlen(prefixlen),
                 'gateway6': validate.ipv6_address(
-                    gateway6, 'IPv6 Gateway', allow_scope=True)
+                    gateway6, _('IPv6 Gateway'), allow_scope=True)
                 if gateway6 else '',
-                'dns6': validate.ipv6_address(dns6, 'IPv6 DNS Server')
+                'dns6': validate.ipv6_address(dns6, _('IPv6 DNS Server'))
                 if dns6 else '',
             })
         scope = settings.get('gateway6', '').partition('%')[2]
         if scope and scope != nic:
             raise ValueError(
-                f'IPv6 Gateway: the "%{scope}" zone does not match the '
-                f'interface being configured, {nic}.')
+                _(
+                    'IPv6 Gateway: the "%(zone)s" zone does not match the '
+                    'interface being configured, %(nic)s.'
+                )
+                % {'zone': f'%{scope}', 'nic': nic}
+            )
         if hasattr(self, 'nic_r4_store'):
             for r in self.nic_r4_store:
-                validate.ipv4_address(r[0], 'Static Route Network')
+                validate.ipv4_address(r[0], _('Static Route Network'))
                 validate.ipv4_netmask(r[1])
-                validate.ipv4_address(r[2], 'Static Route Gateway')
+                validate.ipv4_address(r[2], _('Static Route Gateway'))
         if hasattr(self, 'nic_r6_store'):
             for r6 in self.nic_r6_store:
-                validate.ipv6_address(r6[0].split('/')[0], 'IPv6 Static Route Prefix')
+                validate.ipv6_address(
+                    r6[0].split('/')[0], _('IPv6 Static Route Prefix')
+                )
                 validate.ipv6_prefixlen(r6[1].lstrip('/'))
-                validate.ipv6_address(r6[2], 'IPv6 Static Route Gateway', allow_scope=True)
+                validate.ipv6_address(
+                    r6[2], _('IPv6 Static Route Gateway'), allow_scope=True
+                )
         return settings
 
     def show_invalid_entry(self, message):

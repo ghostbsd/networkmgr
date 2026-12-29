@@ -1,5 +1,6 @@
 NetworkMgr/configuration.py
 NetworkMgr/trayicon.py
+NetworkMgr/validate.py
 NetworkMgr/vpn_dialog.py
 networkmgr
 networkmgr_configuration
