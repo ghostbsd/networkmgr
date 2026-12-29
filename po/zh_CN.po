@@ -7,121 +7,683 @@ msgid ""
 msgstr ""
 "Project-Id-Version: networkmgr 7.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-11 21:33-0300\n"
-"PO-Revision-Date: 2026-11-07 19:01+0800\n"
-"Last-Translator: ykla <yklaxds@gmail.com>\n"
+"POT-Creation-Date: 2026-12-23 02:52+0800\n"
+"PO-Revision-Date: 2026-12-29 23:05+0800\n"
+"Last-Translator: NetworkMgr contributors\n"
 "Language-Team: Chinese (Simplified)\n"
 "Language: zh_CN\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
 
-#: NetworkMgr/trayicon.py:173
-msgid "WireGuard VPN"
-msgstr "WireGuard VPN"
+#: NetworkMgr/configuration.py:101 NetworkMgr/configuration.py:1886
+#: NetworkMgr/vpn_dialog.py:258
+msgid "Connected"
+msgstr "已连接"
 
-#: NetworkMgr/trayicon.py:182
+#: NetworkMgr/configuration.py:102
+msgid "Connecting"
+msgstr "正在连接"
+
+#: NetworkMgr/configuration.py:103 NetworkMgr/vpn_dialog.py:258
+msgid "Disconnected"
+msgstr "已断开"
+
+#: NetworkMgr/configuration.py:104 NetworkMgr/configuration.py:1888
+msgid "Disabled"
+msgstr "已禁用"
+
+#: NetworkMgr/configuration.py:105
+msgid "Unplug"
+msgstr "未插线"
+
+#: NetworkMgr/configuration.py:106 NetworkMgr/configuration.py:2184
+#: NetworkMgr/configuration.py:2231
+msgid "Unmanaged"
+msgstr "不受管理"
+
+#: NetworkMgr/configuration.py:107 NetworkMgr/configuration.py:527
+#: NetworkMgr/configuration.py:693
+msgid "Manual"
+msgstr "手动"
+
+#: NetworkMgr/configuration.py:108 NetworkMgr/configuration.py:524
+msgid "DHCP"
+msgstr "DHCP"
+
+#: NetworkMgr/configuration.py:109 NetworkMgr/configuration.py:689
+msgid "SLAAC"
+msgstr "SLAAC"
+
+#: NetworkMgr/configuration.py:110 NetworkMgr/configuration.py:1890
+msgid "Saved"
+msgstr "已保存"
+
+#: NetworkMgr/configuration.py:478
+msgid "Network Configuration"
+msgstr "网络配置"
+
+#: NetworkMgr/configuration.py:514 NetworkMgr/configuration.py:679
+msgid "Interface:"
+msgstr "接口："
+
+#: NetworkMgr/configuration.py:535 NetworkMgr/vpn_dialog.py:888
+msgid "IPv4 Method:"
+msgstr "IPv4 方法："
+
+#: NetworkMgr/configuration.py:546 NetworkMgr/configuration.py:715
+msgid "Address"
+msgstr "地址"
+
+#: NetworkMgr/configuration.py:549 NetworkMgr/configuration.py:860
+msgid "Subnet Mask"
+msgstr "子网掩码"
+
+#: NetworkMgr/configuration.py:552 NetworkMgr/configuration.py:721
+#: NetworkMgr/configuration.py:860 NetworkMgr/configuration.py:927
+#: NetworkMgr/configuration.py:1375 NetworkMgr/vpn_dialog.py:966
+#: NetworkMgr/vpn_dialog.py:1134
+msgid "Gateway"
+msgstr "网关"
+
+#: NetworkMgr/configuration.py:581 NetworkMgr/configuration.py:745
+msgid "Primary DNS Servers:"
+msgstr "首选 DNS 服务器："
+
+#: NetworkMgr/configuration.py:586 NetworkMgr/configuration.py:750
+msgid "Secondary DNS Servers:"
+msgstr "备用 DNS 服务器："
+
+#: NetworkMgr/configuration.py:612 NetworkMgr/configuration.py:765
+msgid "Search domains:"
+msgstr "搜索域："
+
+#: NetworkMgr/configuration.py:704 NetworkMgr/vpn_dialog.py:1075
+msgid "IPv6 Method:"
+msgstr "IPv6 方法："
+
+#: NetworkMgr/configuration.py:718 NetworkMgr/configuration.py:927
+msgid "Prefix Length"
+msgstr "前缀长度"
+
+#: NetworkMgr/configuration.py:815 NetworkMgr/vpn_dialog.py:478
+msgid "Save"
+msgstr "保存"
+
+#: NetworkMgr/configuration.py:820 NetworkMgr/vpn_dialog.py:474
+msgid "Cancel"
+msgstr "取消"
+
+#: NetworkMgr/configuration.py:829 NetworkMgr/vpn_dialog.py:657
+#: NetworkMgr/vpn_dialog.py:1531
+msgid "IPv4 Settings"
+msgstr "IPv4 设置"
+
+#: NetworkMgr/configuration.py:833 NetworkMgr/vpn_dialog.py:661
+#: NetworkMgr/vpn_dialog.py:1532
+msgid "IPv6 Settings"
+msgstr "IPv6 设置"
+
+#: NetworkMgr/configuration.py:838
+msgid "VPN Settings"
+msgstr "VPN 设置"
+
+#: NetworkMgr/configuration.py:853
+msgid "Static Routes (IPv4):"
+msgstr "静态路由 (IPv4)："
+
+#: NetworkMgr/configuration.py:860
+msgid "Destination Network"
+msgstr "目标网络"
+
+#: NetworkMgr/configuration.py:876
+msgid "Network (10.8.0.0)"
+msgstr "网络 (10.8.0.0)"
+
+#: NetworkMgr/configuration.py:878
+msgid "Mask (255.255.255.0)"
+msgstr "掩码 (255.255.255.0)"
+
+#: NetworkMgr/configuration.py:880
+msgid "Gateway (192.168.1.1)"
+msgstr "网关 (192.168.1.1)"
+
+#: NetworkMgr/configuration.py:882 NetworkMgr/configuration.py:950
+msgid "Add Route"
+msgstr "添加路由"
+
+#: NetworkMgr/configuration.py:884 NetworkMgr/configuration.py:952
+#: NetworkMgr/vpn_dialog.py:998 NetworkMgr/vpn_dialog.py:1163
+msgid "Remove"
+msgstr "移除"
+
+#: NetworkMgr/configuration.py:920
+msgid "Static Routes (IPv6):"
+msgstr "静态路由 (IPv6)："
+
+#: NetworkMgr/configuration.py:927
+msgid "Destination Prefix"
+msgstr "目标前缀"
+
+#: NetworkMgr/configuration.py:943
+msgid "Prefix (fd00:10::)"
+msgstr "前缀 (fd00:10::)"
+
+#: NetworkMgr/configuration.py:948
+msgid "Gateway (fd00::1)"
+msgstr "网关 (fd00::1)"
+
+#: NetworkMgr/configuration.py:1151
+msgid "Invalid network setting"
+msgstr "网络设置无效"
+
+#: NetworkMgr/configuration.py:1373
+msgid "Name"
+msgstr "名称"
+
+#: NetworkMgr/configuration.py:1374 NetworkMgr/configuration.py:2063
+msgid "Type"
+msgstr "类型"
+
+#: NetworkMgr/configuration.py:1376 NetworkMgr/configuration.py:1784
+#: NetworkMgr/configuration.py:2065
+msgid "Status"
+msgstr "状态"
+
+#: NetworkMgr/configuration.py:1395 NetworkMgr/configuration.py:2095
+msgid "Import VPN..."
+msgstr "导入 VPN..."
+
+#: NetworkMgr/configuration.py:1399
+msgid "New OpenVPN"
+msgstr "新建 OpenVPN"
+
+#: NetworkMgr/configuration.py:1403
+msgid "New IPsec / L2TP"
+msgstr "新建 IPsec / L2TP"
+
+#: NetworkMgr/configuration.py:1407
+msgid "Edit"
+msgstr "编辑"
+
+#: NetworkMgr/configuration.py:1411 NetworkMgr/configuration.py:2115
+#: NetworkMgr/configuration.py:2423
+msgid "Connect / Disconnect"
+msgstr "连接 / 断开"
+
+#: NetworkMgr/configuration.py:1415
+msgid "Delete"
+msgstr "删除"
+
+#: NetworkMgr/configuration.py:1650 NetworkMgr/trayicon.py:458
+msgid "OpenVPN"
+msgstr "OpenVPN"
+
+#: NetworkMgr/configuration.py:1651
+msgid "Compatible with OpenVPN servers (.ovpn / TLS / Password / Static Key)."
+msgstr "兼容 OpenVPN 服务器（.ovpn / TLS / 密码 / 静态密钥）。"
+
+#: NetworkMgr/configuration.py:1655
+msgid "Layer 2 Tunneling Protocol (L2TP / IPsec)"
+msgstr "第二层隧道协议 (L2TP / IPsec)"
+
+#: NetworkMgr/configuration.py:1657
+msgid "Compatible with Windows Server VPN, MikroTik, Ubiquiti, FortiGate, and L2TP/IPsec gateways."
+msgstr "兼容 Windows Server VPN、MikroTik、Ubiquiti、FortiGate 及 L2TP/IPsec 网关。"
+
+#: NetworkMgr/configuration.py:1663
+msgid "IPsec / IKEv2 (StrongSwan — EAP / Windows Server IKEv2)"
+msgstr "IPsec / IKEv2 (StrongSwan — EAP / Windows Server IKEv2)"
+
+#: NetworkMgr/configuration.py:1664
+msgid "Compatible with Windows Server Always On VPN and IKEv2 EAP-MSCHAPv2 gateways."
+msgstr "兼容 Windows Server Always On VPN 和 IKEv2 EAP-MSCHAPv2 网关。"
+
+#: NetworkMgr/configuration.py:1668
+msgid "IPsec / IKEv2 with Pre-Shared Key (PSK)"
+msgstr "IPsec / IKEv2（预共享密钥 PSK）"
+
+#: NetworkMgr/configuration.py:1669
+msgid "Standard IKEv2 tunnel authenticated with a Pre-Shared Key."
+msgstr "使用预共享密钥进行身份验证的标准 IKEv2 隧道。"
+
+#: NetworkMgr/configuration.py:1673
+msgid "IPsec / IKEv2 with X.509 Certificates"
+msgstr "IPsec / IKEv2（X.509 证书）"
+
+#: NetworkMgr/configuration.py:1674
+msgid "Standard IKEv2 tunnel authenticated with client and CA certificates."
+msgstr "使用客户端证书和 CA 证书进行身份验证的标准 IKEv2 隧道。"
+
+#: NetworkMgr/configuration.py:1678
+msgid "Cisco Compatible VPN (IPsec / IKEv1 XAuth + PSK)"
+msgstr "Cisco 兼容 VPN (IPsec / IKEv1 XAuth + PSK)"
+
+#: NetworkMgr/configuration.py:1679
+msgid "Compatible with Cisco IPsec / IKEv1 XAuth gateways."
+msgstr "兼容 Cisco IPsec / IKEv1 XAuth 网关。"
+
+#: NetworkMgr/configuration.py:1683
+msgid "WireGuard"
+msgstr "WireGuard"
+
+#: NetworkMgr/configuration.py:1684
+msgid "Modern high-performance WireGuard VPN tunnel (wg-quick)."
+msgstr "现代高性能 WireGuard VPN 隧道 (wg-quick)。"
+
+#: NetworkMgr/configuration.py:1688
+msgid "Import a saved VPN configuration..."
+msgstr "导入已保存的 VPN 配置..."
+
+#: NetworkMgr/configuration.py:1689
+msgid "Import an existing .ovpn, .conf, .ipsec, or .sswan configuration file."
+msgstr "导入现有的 .ovpn、.conf、.ipsec 或 .sswan 配置文件。"
+
+#: NetworkMgr/configuration.py:1695
+msgid "Choose a Connection Type"
+msgstr "选择连接类型"
+
+#: NetworkMgr/configuration.py:1703
+msgid "Create..."
+msgstr "创建..."
+
+#: NetworkMgr/configuration.py:1710
+msgid "Select the type of VPN connection you wish to create or import:"
+msgstr "选择要创建或导入的 VPN 连接类型："
+
+#: NetworkMgr/configuration.py:1750
+msgid "Saved Wi-Fi Networks"
+msgstr "已保存的 Wi-Fi 网络"
+
+#: NetworkMgr/configuration.py:1765
+msgid "Manage saved wireless networks. Select one or more networks to forget their credentials."
+msgstr "管理已保存的无线网络。选择一个或多个网络以忘记其凭据。"
+
+#: NetworkMgr/configuration.py:1782
+msgid "Network (SSID)"
+msgstr "网络 (SSID)"
+
+#: NetworkMgr/configuration.py:1783 NetworkMgr/vpn_dialog.py:1206
+msgid "Interface"
+msgstr "接口"
+
+#: NetworkMgr/configuration.py:1806
+msgid "Refresh"
+msgstr "刷新"
+
+#: NetworkMgr/configuration.py:1810 NetworkMgr/configuration.py:1862
+msgid "Forget Network"
+msgstr "忘记网络"
+
+#: NetworkMgr/configuration.py:1812 NetworkMgr/configuration.py:1857
+msgid "Remove the selected wireless network(s) from saved credentials"
+msgstr "从已保存的凭据中移除所选无线网络"
+
+#: NetworkMgr/configuration.py:1817 NetworkMgr/configuration.py:2138
+msgid "Close"
+msgstr "关闭"
+
+#: NetworkMgr/configuration.py:1851
+msgid "wpa_supplicant is not running on the selected interface; enable Wi-Fi to forget saved networks."
+msgstr "wpa_supplicant 未在所选接口上运行；请启用 Wi-Fi 后再忘记已保存的网络。"
+
+#: NetworkMgr/configuration.py:1860
 #, python-format
-msgid "%s Connected"
-msgstr "%s 已连接"
+msgid "Forget %d Networks"
+msgstr "忘记 %d 个网络"
 
-#: NetworkMgr/trayicon.py:185 NetworkMgr/trayicon.py:219
-#: NetworkMgr/trayicon.py:230
+#: NetworkMgr/configuration.py:1905
+msgid "Saved (daemon offline)"
+msgstr "已保存（守护进程离线）"
+
+#: NetworkMgr/configuration.py:1914
+#, python-format
+msgid "wpa_supplicant is unavailable on %s; saved networks could not be loaded."
+msgstr "%s 上的 wpa_supplicant 不可用；无法加载已保存的网络。"
+
+#: NetworkMgr/configuration.py:1921
+#, python-format
+msgid "1 saved Wi-Fi network (wpa_supplicant offline on %s; read from config)."
+msgstr "1 个已保存的 Wi-Fi 网络（%s 上的 wpa_supplicant 离线；已从配置读取）。"
+
+#: NetworkMgr/configuration.py:1926
+#, python-format
+msgid "%(count)d saved Wi-Fi networks (wpa_supplicant offline on %(nics)s; read from config)."
+msgstr "%(count)d 个已保存的 Wi-Fi 网络（%(nics)s 上的 wpa_supplicant 离线；已从配置读取）。"
+
+#: NetworkMgr/configuration.py:1933
+#, python-format
+msgid "1 saved Wi-Fi network (wpa_supplicant unavailable on %s)."
+msgstr "1 个已保存的 Wi-Fi 网络（%s 上的 wpa_supplicant 不可用）。"
+
+#: NetworkMgr/configuration.py:1937
+#, python-format
+msgid "%(count)d saved Wi-Fi networks (wpa_supplicant unavailable on %(nics)s)."
+msgstr "%(count)d 个已保存的 Wi-Fi 网络（%(nics)s 上的 wpa_supplicant 不可用）。"
+
+#: NetworkMgr/configuration.py:1942
+msgid "No saved Wi-Fi networks found."
+msgstr "未找到已保存的 Wi-Fi 网络。"
+
+#: NetworkMgr/configuration.py:1944
+msgid "1 saved Wi-Fi network."
+msgstr "1 个已保存的 Wi-Fi 网络。"
+
+#: NetworkMgr/configuration.py:1946
+#, python-format
+msgid "%d saved Wi-Fi networks."
+msgstr "%d 个已保存的 Wi-Fi 网络。"
+
+#: NetworkMgr/configuration.py:1958
+#, python-format
+msgid "Forget Wi-Fi network \"%s\"?"
+msgstr "忘记 Wi-Fi 网络“%s”？"
+
+#: NetworkMgr/configuration.py:1960
+#, python-format
+msgid "Saved credentials for \"%(ssid)s\" on %(nic)s will be removed. You will need to re-enter the password to connect again."
+msgstr "将移除 %(nic)s 上“%(ssid)s”的已保存凭据。下次连接时需要重新输入密码。"
+
+#: NetworkMgr/configuration.py:1966
+#, python-format
+msgid " (+%d more)"
+msgstr "（另有 %d 个）"
+
+#: NetworkMgr/configuration.py:1967
+#, python-format
+msgid "Forget %d saved Wi-Fi networks?"
+msgstr "忘记 %d 个已保存的 Wi-Fi 网络？"
+
+#: NetworkMgr/configuration.py:1969
+#, python-format
+msgid "Saved credentials for %s will be removed. You will need to re-enter passwords to connect again."
+msgstr "将移除 %s 的已保存凭据。下次连接时需要重新输入密码。"
+
+#: NetworkMgr/configuration.py:2009
+msgid "Could not forget some networks"
+msgstr "无法忘记部分网络"
+
+#: NetworkMgr/configuration.py:2012
+#, python-format
+msgid "Failed to remove: %s"
+msgstr "移除失败：%s"
+
+#: NetworkMgr/configuration.py:2029
+msgid "Network Connections — Settings"
+msgstr "网络连接 — 设置"
+
+#: NetworkMgr/configuration.py:2062
+msgid "Connection / Interface"
+msgstr "连接 / 接口"
+
+#: NetworkMgr/configuration.py:2064
+msgid "IP / Gateway"
+msgstr "IP / 网关"
+
+#: NetworkMgr/configuration.py:2085
+msgid "+ Add VPN..."
+msgstr "+ 添加 VPN..."
+
+#: NetworkMgr/configuration.py:2088
+msgid "Create a new VPN connection (OpenVPN, L2TP/IPsec, IKEv2, WireGuard) or import a file"
+msgstr "创建新的 VPN 连接（OpenVPN、L2TP/IPsec、IKEv2、WireGuard）或导入文件"
+
+#: NetworkMgr/configuration.py:2098
+msgid "Import an OpenVPN (.ovpn/.conf), WireGuard (.conf), or IPsec (.ipsec/.sswan) file"
+msgstr "导入 OpenVPN (.ovpn/.conf)、WireGuard (.conf) 或 IPsec (.ipsec/.sswan) 文件"
+
+#: NetworkMgr/configuration.py:2105
+msgid "Configure / Edit"
+msgstr "配置 / 编辑"
+
+#: NetworkMgr/configuration.py:2108
+msgid "Configure IPv4, IPv6, DNS, Static Routes, or VPN settings for the selected item"
+msgstr "配置所选项的 IPv4、IPv6、DNS、静态路由或 VPN 设置"
+
+#: NetworkMgr/configuration.py:2119 NetworkMgr/configuration.py:2431
+msgid "Ignore Interface"
+msgstr "忽略接口"
+
+#: NetworkMgr/configuration.py:2121
+msgid "Exclude or include the selected interface from NetworkMgr management"
+msgstr "从 NetworkMgr 管理中排除或纳入所选接口"
+
+#: NetworkMgr/configuration.py:2126
+msgid "Saved Wi-Fi..."
+msgstr "已保存的 Wi-Fi..."
+
+#: NetworkMgr/configuration.py:2128
+msgid "View and forget saved Wi-Fi networks"
+msgstr "查看和忘记已保存的 Wi-Fi 网络"
+
+#: NetworkMgr/configuration.py:2133
+msgid "– Delete"
+msgstr "– 删除"
+
+#: NetworkMgr/configuration.py:2134
+msgid "Delete the selected VPN connection"
+msgstr "删除所选 VPN 连接"
+
+#: NetworkMgr/configuration.py:2167
+msgid "Ethernet"
+msgstr "以太网"
+
+#: NetworkMgr/configuration.py:2178
+#, python-format
+msgid "%(ip)s (GW %(gw)s)"
+msgstr "%(ip)s（网关 %(gw)s）"
+
+#: NetworkMgr/configuration.py:2201
+msgid "Ethernet (802.3)"
+msgstr "以太网 (802.3)"
+
+#: NetworkMgr/configuration.py:2217
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+#: NetworkMgr/configuration.py:2246
+msgid "Wi-Fi (802.11)"
+msgstr "Wi-Fi (802.11)"
+
+#: NetworkMgr/configuration.py:2261
+msgid "VPN Connections"
+msgstr "VPN 连接"
+
+#: NetworkMgr/configuration.py:2385 NetworkMgr/configuration.py:2397
+#, python-format
+msgid "Enable %s"
+msgstr "启用 %s"
+
+#: NetworkMgr/configuration.py:2387
+#, python-format
+msgid "Enable wireless interface %s"
+msgstr "启用无线接口 %s"
+
+#: NetworkMgr/configuration.py:2390 NetworkMgr/configuration.py:2401
+#: NetworkMgr/configuration.py:2407
 #, python-format
 msgid "Disable %s"
 msgstr "禁用 %s"
 
-#: NetworkMgr/trayicon.py:189
+#: NetworkMgr/configuration.py:2392
 #, python-format
-msgid "%s Disconnected"
-msgstr "%s 已断开"
+msgid "Disable wireless interface %s"
+msgstr "禁用无线接口 %s"
 
-#: NetworkMgr/trayicon.py:192 NetworkMgr/trayicon.py:212
-msgid "Enable"
-msgstr "启用"
-
-#: NetworkMgr/trayicon.py:198
-msgid "Ethernet Network"
-msgstr "以太网"
-
-#: NetworkMgr/trayicon.py:209
+#: NetworkMgr/configuration.py:2398
 #, python-format
-msgid "Wired %s Disabled"
-msgstr "有线 %s 已禁用"
+msgid "Enable interface %s"
+msgstr "启用接口 %s"
 
-#: NetworkMgr/trayicon.py:216
+#: NetworkMgr/configuration.py:2403
 #, python-format
-msgid "Wired %s Connected"
-msgstr "有线 %s 已连接"
+msgid "Interface %s has no cable connected"
+msgstr "接口 %s 未连接网线"
 
-#: NetworkMgr/trayicon.py:223 NetworkMgr/trayicon.py:234
-#: NetworkMgr/trayicon.py:281
+#: NetworkMgr/configuration.py:2408
+#, python-format
+msgid "Disable interface %s"
+msgstr "禁用接口 %s"
+
+#: NetworkMgr/configuration.py:2415 NetworkMgr/trayicon.py:284
+msgid "Disconnect"
+msgstr "断开"
+
+#: NetworkMgr/configuration.py:2415 NetworkMgr/trayicon.py:283
+msgid "Connect"
+msgstr "连接"
+
+#: NetworkMgr/configuration.py:2417
+msgid "Disconnect the selected VPN connection"
+msgstr "断开所选 VPN 连接"
+
+#: NetworkMgr/configuration.py:2419
+msgid "Connect the selected VPN connection"
+msgstr "连接所选 VPN 连接"
+
+#: NetworkMgr/configuration.py:2425
+msgid "Enable or disable the selected interface, or connect/disconnect a VPN"
+msgstr "启用或禁用所选接口，或连接/断开 VPN"
+
+#: NetworkMgr/configuration.py:2431
+msgid "Manage Interface"
+msgstr "管理接口"
+
+#: NetworkMgr/configuration.py:2538
+msgid "Could not open VPN configuration"
+msgstr "无法打开 VPN 配置"
+
+#: NetworkMgr/configuration.py:2663
+msgid "Connection Error"
+msgstr "连接错误"
+
+#: NetworkMgr/trayicon.py:285
+msgid "Configure"
+msgstr "配置"
+
+#: NetworkMgr/trayicon.py:331
+#, python-format
+msgid "Disconnect %s"
+msgstr "断开 %s"
+
+#: NetworkMgr/trayicon.py:331
+#, python-format
+msgid "Connect %s"
+msgstr "连接 %s"
+
+#: NetworkMgr/trayicon.py:346 NetworkMgr/trayicon.py:605
 #, python-format
 msgid "Configure %s"
 msgstr "配置 %s"
 
-#: NetworkMgr/trayicon.py:227
-#, python-format
-msgid "Wired %s Disconnected"
-msgstr "有线 %s 已断开"
+#: NetworkMgr/trayicon.py:428
+msgid "WireGuard VPN"
+msgstr "WireGuard VPN"
 
-#: NetworkMgr/trayicon.py:238
+#: NetworkMgr/trayicon.py:499
+msgid "IPsec / L2TP VPN"
+msgstr "IPsec / L2TP VPN"
+
+#: NetworkMgr/trayicon.py:535
+msgid "Ethernet Network"
+msgstr "以太网"
+
+#: NetworkMgr/trayicon.py:545
+#, python-format
+msgid "Wired %s (%s)"
+msgstr "有线 %s (%s)"
+
+#: NetworkMgr/trayicon.py:567
 #, python-format
 msgid "Wired %s Unplug"
 msgstr "有线 %s 未插线"
 
-#: NetworkMgr/trayicon.py:246
+#: NetworkMgr/trayicon.py:575
 #, python-format
 msgid "WiFi %s Disabled"
 msgstr "WiFi %s 已禁用"
 
-#: NetworkMgr/trayicon.py:249
+#: NetworkMgr/trayicon.py:578
 #, python-format
 msgid "Enable Wifi %s"
 msgstr "启用 WiFi %s"
 
-#: NetworkMgr/trayicon.py:254
+#: NetworkMgr/trayicon.py:583
 #, python-format
 msgid "WiFi %s Disconnected"
 msgstr "WiFi %s 已断开"
 
-#: NetworkMgr/trayicon.py:259 NetworkMgr/trayicon.py:278
+#: NetworkMgr/trayicon.py:587 NetworkMgr/trayicon.py:609
 #, python-format
 msgid "Disable Wifi %s"
 msgstr "禁用 WiFi %s"
 
-#: NetworkMgr/trayicon.py:265
+#: NetworkMgr/trayicon.py:593
 #, python-format
 msgid "WiFi %s Connected"
 msgstr "WiFi %s 已连接"
 
-#: NetworkMgr/trayicon.py:271
+#: NetworkMgr/trayicon.py:604
 #, python-format
 msgid "Disconnect from %s"
 msgstr "断开与 %s 的连接"
 
-#: NetworkMgr/trayicon.py:287
+#: NetworkMgr/trayicon.py:615
+msgid "Settings"
+msgstr "设置"
+
+#: NetworkMgr/trayicon.py:619
+msgid "Import VPN Configuration..."
+msgstr "导入 VPN 配置..."
+
+#: NetworkMgr/trayicon.py:623
 msgid "Restart Networking"
 msgstr "重启网络"
 
-#: NetworkMgr/trayicon.py:290
+#: NetworkMgr/trayicon.py:626
 msgid "Close Network Manager"
 msgstr "退出网络管理器"
 
-#: NetworkMgr/trayicon.py:312
+#: NetworkMgr/trayicon.py:648
 #, python-format
 msgid "%s (WPA3 only)"
 msgstr "%s（仅 WPA3）"
 
-#: NetworkMgr/trayicon.py:349
+#: NetworkMgr/trayicon.py:686
 msgid "Available Connections"
 msgstr "可用连接"
 
-#: NetworkMgr/trayicon.py:367
-msgid "Forget Network"
-msgstr "忘记网络"
+#: NetworkMgr/trayicon.py:705
+msgid "Scanning..."
+msgstr "正在扫描..."
 
-#: NetworkMgr/trayicon.py:835
+#: NetworkMgr/trayicon.py:721
+msgid "No wireless networks found"
+msgstr "未找到无线网络"
+
+#: NetworkMgr/trayicon.py:969 NetworkMgr/trayicon.py:1045
+#: NetworkMgr/trayicon.py:1113 NetworkMgr/trayicon.py:1681
+#, python-format
+msgid "Could not connect to %s"
+msgstr "无法连接到 %s"
+
+#: NetworkMgr/trayicon.py:1396 NetworkMgr/trayicon.py:1935
+#, python-format
+msgid "%s Enterprise Authentication Failed"
+msgstr "%s 企业级身份验证失败"
+
+#: NetworkMgr/trayicon.py:1400 NetworkMgr/trayicon.py:1728
+#, python-format
+msgid "Could not connect to %s. Try again."
+msgstr "无法连接到 %s，请重试。"
+
+#: NetworkMgr/trayicon.py:1444 NetworkMgr/trayicon.py:1849
+#, python-format
+msgid "Connecting to %s..."
+msgstr "正在连接到 %s..."
+
+#: NetworkMgr/trayicon.py:1669
 #, python-format
 msgid ""
 "%(card)s did not associate with %(ssid)s before timing out.\n"
@@ -132,113 +694,649 @@ msgstr ""
 "\n"
 "最常见的原因是信号较弱。"
 
-#: NetworkMgr/trayicon.py:839
+#: NetworkMgr/trayicon.py:1674
+#, python-format
+msgid ""
+"NetworkMgr needs root privileges to connect on %s.\n"
+"\n"
+"Please run it with: sudo networkmgr"
+msgstr ""
+"NetworkMgr 需要 root 权限才能在 %s 上建立连接。\n"
+"\n"
+"请使用以下命令运行：sudo networkmgr"
+
+#: NetworkMgr/trayicon.py:1678
 #, python-format
 msgid "wpa_supplicant did not accept the request on %s."
 msgstr "wpa_supplicant 未接受 %s 上的请求。"
 
-#: NetworkMgr/trayicon.py:842
-#, python-format
-msgid "Could not connect to %s"
-msgstr "无法连接到 %s"
-
-#: NetworkMgr/trayicon.py:873
+#: NetworkMgr/trayicon.py:1714
 msgid "Wi-Fi Network Authentication Required"
 msgstr "需要无线网络身份验证"
 
-#: NetworkMgr/trayicon.py:886
-#, python-format
-msgid "Could not connect to %s. Try again."
-msgstr "无法连接到 %s，请重试。"
-
-#: NetworkMgr/trayicon.py:888
+#: NetworkMgr/trayicon.py:1730
 #, python-format
 msgid "Authentication required by %s Wi-Fi Network"
 msgstr "%s 无线网络需要身份验证"
 
-#: NetworkMgr/trayicon.py:890 NetworkMgr/trayicon.py:1086
+#: NetworkMgr/trayicon.py:1732 NetworkMgr/trayicon.py:2006
+#: NetworkMgr/vpn_dialog.py:628 NetworkMgr/vpn_dialog.py:1375
+#: NetworkMgr/vpn_dialog.py:1871
 msgid "Password:"
 msgstr "密码："
 
-#: NetworkMgr/trayicon.py:893
+#: NetworkMgr/trayicon.py:1739 NetworkMgr/vpn_dialog.py:1877
 msgid "Show password"
 msgstr "显示密码"
 
-#: NetworkMgr/trayicon.py:1014
+#: NetworkMgr/trayicon.py:1925
 msgid "Enterprise Wi-Fi Authentication"
 msgstr "企业级无线网络身份验证"
 
-#: NetworkMgr/trayicon.py:1023
-#, python-format
-msgid "%s Enterprise Authentication Failed"
-msgstr "%s 企业级身份验证失败"
-
-#: NetworkMgr/trayicon.py:1025
+#: NetworkMgr/trayicon.py:1937
 #, python-format
 msgid "Enterprise Authentication for %s"
 msgstr "%s 的企业级身份验证"
 
-#: NetworkMgr/trayicon.py:1029
+#: NetworkMgr/trayicon.py:1941
 #, python-format
 msgid "Security: %s"
 msgstr "安全类型：%s"
 
-#: NetworkMgr/trayicon.py:1041
+#: NetworkMgr/trayicon.py:1953
 msgid "EAP Method:"
 msgstr "EAP 方法："
 
-#: NetworkMgr/trayicon.py:1054
+#: NetworkMgr/trayicon.py:1966
 msgid "Inner Auth:"
 msgstr "内层身份验证："
 
-#: NetworkMgr/trayicon.py:1067
+#: NetworkMgr/trayicon.py:1979 NetworkMgr/vpn_dialog.py:618
+#: NetworkMgr/vpn_dialog.py:1365 NetworkMgr/vpn_dialog.py:1865
 msgid "Username:"
 msgstr "用户名："
 
-#: NetworkMgr/trayicon.py:1076
+#: NetworkMgr/trayicon.py:1992
 msgid "Anonymous ID:"
 msgstr "匿名身份："
 
-#: NetworkMgr/trayicon.py:1080
+#: NetworkMgr/trayicon.py:1996
 msgid "Optional - for privacy"
 msgstr "可选 - 用于保护隐私"
 
-#: NetworkMgr/trayicon.py:1094
+#: NetworkMgr/trayicon.py:2018 NetworkMgr/vpn_dialog.py:606
+#: NetworkMgr/vpn_dialog.py:636 NetworkMgr/vpn_dialog.py:1230
+#: NetworkMgr/vpn_dialog.py:1265 NetworkMgr/vpn_dialog.py:1354
+#: NetworkMgr/vpn_dialog.py:1382 NetworkMgr/vpn_dialog.py:1443
 msgid "Show"
 msgstr "显示"
 
-#: NetworkMgr/trayicon.py:1103
+#: NetworkMgr/trayicon.py:2027 NetworkMgr/vpn_dialog.py:579
+#: NetworkMgr/vpn_dialog.py:1403
 msgid "CA Certificate:"
 msgstr "CA 证书："
 
-#: NetworkMgr/trayicon.py:1108
+#: NetworkMgr/trayicon.py:2032
 msgid "Select CA Certificate"
 msgstr "选择 CA 证书"
 
-#: NetworkMgr/trayicon.py:1116
+#: NetworkMgr/trayicon.py:2040
 msgid "Certificates (*.pem, *.crt, *.cer)"
 msgstr "证书文件 (*.pem, *.crt, *.cer)"
 
-#: NetworkMgr/trayicon.py:1128
+#: NetworkMgr/trayicon.py:2052
 msgid "Client Cert:"
 msgstr "客户端证书："
 
-#: NetworkMgr/trayicon.py:1132
+#: NetworkMgr/trayicon.py:2056
 msgid "Select Client Certificate"
 msgstr "选择客户端证书"
 
-#: NetworkMgr/trayicon.py:1143
+#: NetworkMgr/trayicon.py:2067 NetworkMgr/vpn_dialog.py:593
+#: NetworkMgr/vpn_dialog.py:1224
 msgid "Private Key:"
 msgstr "私钥："
 
-#: NetworkMgr/trayicon.py:1147
+#: NetworkMgr/trayicon.py:2071
 msgid "Select Private Key"
 msgstr "选择私钥"
 
-#: NetworkMgr/trayicon.py:1151
+#: NetworkMgr/trayicon.py:2075
 msgid "Key files (*.pem, *.key, *.p12)"
 msgstr "密钥文件 (*.pem, *.key, *.p12)"
 
-#: NetworkMgr/trayicon.py:1163
+#: NetworkMgr/trayicon.py:2087 NetworkMgr/vpn_dialog.py:599
 msgid "Key Password:"
 msgstr "密钥密码："
+
+#: NetworkMgr/vpn_dialog.py:320
+msgid "Import VPN Configuration"
+msgstr "导入 VPN 配置"
+
+#: NetworkMgr/vpn_dialog.py:330
+msgid "VPN Configurations (*.ovpn, *.conf, *.ipsec, *.sswan)"
+msgstr "VPN 配置文件 (*.ovpn, *.conf, *.ipsec, *.sswan)"
+
+#: NetworkMgr/vpn_dialog.py:338
+msgid "OpenVPN Configurations (*.ovpn, *.conf)"
+msgstr "OpenVPN 配置文件 (*.ovpn, *.conf)"
+
+#: NetworkMgr/vpn_dialog.py:344
+msgid "IPsec / StrongSwan / L2TP (*.conf, *.ipsec, *.sswan)"
+msgstr "IPsec / StrongSwan / L2TP (*.conf, *.ipsec, *.sswan)"
+
+#: NetworkMgr/vpn_dialog.py:351 NetworkMgr/vpn_dialog.py:522
+msgid "All Files (*)"
+msgstr "所有文件 (*)"
+
+#: NetworkMgr/vpn_dialog.py:379
+msgid "Could not import VPN configuration"
+msgstr "无法导入 VPN 配置"
+
+#: NetworkMgr/vpn_dialog.py:393
+msgid "Certificates (TLS)"
+msgstr "证书 (TLS)"
+
+#: NetworkMgr/vpn_dialog.py:394
+msgid "Password"
+msgstr "密码"
+
+#: NetworkMgr/vpn_dialog.py:395
+msgid "Certificates with Password (TLS)"
+msgstr "证书与密码 (TLS)"
+
+#: NetworkMgr/vpn_dialog.py:396
+msgid "Static Key"
+msgstr "静态密钥"
+
+#: NetworkMgr/vpn_dialog.py:400 NetworkMgr/vpn_dialog.py:411
+#: NetworkMgr/vpn_dialog.py:770
+msgid "None"
+msgstr "无"
+
+#: NetworkMgr/vpn_dialog.py:401
+msgid "LZO Adaptive (comp-lzo)"
+msgstr "LZO 自适应 (comp-lzo)"
+
+#: NetworkMgr/vpn_dialog.py:402
+msgid "LZO (comp-lzo yes)"
+msgstr "LZO (comp-lzo yes)"
+
+#: NetworkMgr/vpn_dialog.py:403
+msgid "LZO Disabled (comp-lzo no)"
+msgstr "禁用 LZO (comp-lzo no)"
+
+#: NetworkMgr/vpn_dialog.py:404
+msgid "LZO (compress lzo)"
+msgstr "LZO (compress lzo)"
+
+#: NetworkMgr/vpn_dialog.py:405
+msgid "LZ4 (compress lz4)"
+msgstr "LZ4 (compress lz4)"
+
+#: NetworkMgr/vpn_dialog.py:406
+msgid "LZ4 v2 (compress lz4-v2)"
+msgstr "LZ4 v2 (compress lz4-v2)"
+
+#: NetworkMgr/vpn_dialog.py:407
+msgid "Framing only (stub-v2)"
+msgstr "仅成帧 (stub-v2)"
+
+#: NetworkMgr/vpn_dialog.py:412
+msgid "TLS-Auth"
+msgstr "TLS-Auth"
+
+#: NetworkMgr/vpn_dialog.py:413
+msgid "TLS-Crypt"
+msgstr "TLS-Crypt"
+
+#: NetworkMgr/vpn_dialog.py:414
+msgid "TLS-Crypt v2"
+msgstr "TLS-Crypt v2"
+
+#: NetworkMgr/vpn_dialog.py:418
+msgid "VPN Connection Editor"
+msgstr "VPN 连接编辑器"
+
+#: NetworkMgr/vpn_dialog.py:442
+msgid "Connection Name:"
+msgstr "连接名称："
+
+#: NetworkMgr/vpn_dialog.py:449
+msgid "VPN Type:"
+msgstr "VPN 类型："
+
+#: NetworkMgr/vpn_dialog.py:505
+msgid "Inline (extracted from profile)"
+msgstr "内嵌（从配置文件提取）"
+
+#: NetworkMgr/vpn_dialog.py:509
+msgid "None selected"
+msgstr "未选择"
+
+#: NetworkMgr/vpn_dialog.py:554
+msgid "Gateway:"
+msgstr "网关："
+
+#: NetworkMgr/vpn_dialog.py:563
+msgid "Authentication Type:"
+msgstr "身份验证类型："
+
+#: NetworkMgr/vpn_dialog.py:586
+msgid "User Certificate:"
+msgstr "用户证书："
+
+#: NetworkMgr/vpn_dialog.py:634
+msgid "Leave blank to ask on connect"
+msgstr "留空则在连接时询问"
+
+#: NetworkMgr/vpn_dialog.py:649
+msgid "Static Key:"
+msgstr "静态密钥："
+
+#: NetworkMgr/vpn_dialog.py:653
+msgid "VPN"
+msgstr "VPN"
+
+#: NetworkMgr/vpn_dialog.py:670
+msgid "Gateway Port:"
+msgstr "网关端口："
+
+#: NetworkMgr/vpn_dialog.py:677 NetworkMgr/vpn_dialog.py:1308
+msgid "Protocol:"
+msgstr "协议："
+
+#: NetworkMgr/vpn_dialog.py:688
+msgid "Virtual Device:"
+msgstr "虚拟设备："
+
+#: NetworkMgr/vpn_dialog.py:691
+msgid "TUN (Routed IP Tunnel)"
+msgstr "TUN（路由 IP 隧道）"
+
+#: NetworkMgr/vpn_dialog.py:692
+msgid "TAP (Bridged Ethernet)"
+msgstr "TAP（桥接以太网）"
+
+#: NetworkMgr/vpn_dialog.py:698
+msgid "Compression:"
+msgstr "压缩："
+
+#: NetworkMgr/vpn_dialog.py:711
+msgid "Tunnel MTU:"
+msgstr "隧道 MTU："
+
+#: NetworkMgr/vpn_dialog.py:714
+msgid "Default (1500)"
+msgstr "默认 (1500)"
+
+#: NetworkMgr/vpn_dialog.py:720
+msgid "Restrict TCP Maximum Segment Size (mssfix)"
+msgstr "限制 TCP 最大报文段大小 (mssfix)"
+
+#: NetworkMgr/vpn_dialog.py:727
+msgid "Randomize remote hosts (remote-random)"
+msgstr "随机选择远程主机 (remote-random)"
+
+#: NetworkMgr/vpn_dialog.py:732
+msgid "Advanced"
+msgstr "高级"
+
+#: NetworkMgr/vpn_dialog.py:741
+msgid "Cipher:"
+msgstr "加密算法："
+
+#: NetworkMgr/vpn_dialog.py:750
+msgid "Data Ciphers:"
+msgstr "数据加密算法："
+
+#: NetworkMgr/vpn_dialog.py:758
+msgid "HMAC Auth:"
+msgstr "HMAC 认证："
+
+#: NetworkMgr/vpn_dialog.py:767
+msgid "Verify Peer Cert:"
+msgstr "验证对端证书："
+
+#: NetworkMgr/vpn_dialog.py:771
+msgid "Server (remote-cert-tls server)"
+msgstr "服务器 (remote-cert-tls server)"
+
+#: NetworkMgr/vpn_dialog.py:772
+msgid "Client (remote-cert-tls client)"
+msgstr "客户端 (remote-cert-tls client)"
+
+#: NetworkMgr/vpn_dialog.py:777
+msgid "Verify X.509 Name:"
+msgstr "验证 X.509 名称："
+
+#: NetworkMgr/vpn_dialog.py:784
+msgid "Min TLS Version:"
+msgstr "最低 TLS 版本："
+
+#: NetworkMgr/vpn_dialog.py:788
+msgid "Default"
+msgstr "默认"
+
+#: NetworkMgr/vpn_dialog.py:793
+msgid "TLS Auth Mode:"
+msgstr "TLS 认证模式："
+
+#: NetworkMgr/vpn_dialog.py:804
+msgid "TLS Key File:"
+msgstr "TLS 密钥文件："
+
+#: NetworkMgr/vpn_dialog.py:809
+msgid "Key Direction:"
+msgstr "密钥方向："
+
+#: NetworkMgr/vpn_dialog.py:812
+msgid "Default / None"
+msgstr "默认 / 无"
+
+#: NetworkMgr/vpn_dialog.py:820
+msgid "Security & TLS"
+msgstr "安全与 TLS"
+
+#: NetworkMgr/vpn_dialog.py:829
+msgid "Proxy Type:"
+msgstr "代理类型："
+
+#: NetworkMgr/vpn_dialog.py:832
+msgid "Not Required"
+msgstr "不需要"
+
+#: NetworkMgr/vpn_dialog.py:840
+msgid "Proxy Server:"
+msgstr "代理服务器："
+
+#: NetworkMgr/vpn_dialog.py:848
+msgid "Proxy Port:"
+msgstr "代理端口："
+
+#: NetworkMgr/vpn_dialog.py:855
+msgid "Proxy Username:"
+msgstr "代理用户名："
+
+#: NetworkMgr/vpn_dialog.py:862
+msgid "Proxy Password:"
+msgstr "代理密码："
+
+#: NetworkMgr/vpn_dialog.py:876
+msgid "Proxies"
+msgstr "代理"
+
+#: NetworkMgr/vpn_dialog.py:890 NetworkMgr/vpn_dialog.py:1077
+msgid "Automatic (VPN)"
+msgstr "自动 (VPN)"
+
+#: NetworkMgr/vpn_dialog.py:891
+msgid "Manual (Static IPv4)"
+msgstr "手动（静态 IPv4）"
+
+#: NetworkMgr/vpn_dialog.py:902
+msgid "IPv4 Address:"
+msgstr "IPv4 地址："
+
+#: NetworkMgr/vpn_dialog.py:909
+msgid "Netmask / Peer IP:"
+msgstr "子网掩码 / 对端 IP："
+
+#: NetworkMgr/vpn_dialog.py:916
+msgid "IPv4 Gateway:"
+msgstr "IPv4 网关："
+
+#: NetworkMgr/vpn_dialog.py:919
+msgid "Optional (e.g. 10.8.0.1)"
+msgstr "可选（例如 10.8.0.1）"
+
+#: NetworkMgr/vpn_dialog.py:930 NetworkMgr/vpn_dialog.py:1237
+msgid "DNS Servers:"
+msgstr "DNS 服务器："
+
+#: NetworkMgr/vpn_dialog.py:942
+msgid "Search Domains:"
+msgstr "搜索域："
+
+#: NetworkMgr/vpn_dialog.py:950
+msgid "Static Routes (IPv4)"
+msgstr "静态路由 (IPv4)"
+
+#: NetworkMgr/vpn_dialog.py:964
+msgid "Address / Network"
+msgstr "地址 / 网络"
+
+#: NetworkMgr/vpn_dialog.py:965
+msgid "Netmask / Prefix"
+msgstr "子网掩码 / 前缀"
+
+#: NetworkMgr/vpn_dialog.py:967 NetworkMgr/vpn_dialog.py:994
+#: NetworkMgr/vpn_dialog.py:1135 NetworkMgr/vpn_dialog.py:1159
+msgid "Metric"
+msgstr "跃点数"
+
+#: NetworkMgr/vpn_dialog.py:987
+msgid "Network (e.g. 192.168.10.0)"
+msgstr "网络（例如 192.168.10.0）"
+
+#: NetworkMgr/vpn_dialog.py:989
+msgid "Netmask (255.255.255.0 or 24)"
+msgstr "子网掩码（255.255.255.0 或 24）"
+
+#: NetworkMgr/vpn_dialog.py:991
+msgid "Gateway (vpn_gateway)"
+msgstr "网关 (vpn_gateway)"
+
+#: NetworkMgr/vpn_dialog.py:996 NetworkMgr/vpn_dialog.py:1161
+msgid "Add"
+msgstr "添加"
+
+#: NetworkMgr/vpn_dialog.py:1010
+msgid "Route all traffic through VPN (redirect-gateway)"
+msgstr "所有流量均通过 VPN 路由 (redirect-gateway)"
+
+#: NetworkMgr/vpn_dialog.py:1017
+msgid "Ignore automatically obtained routes (route-nopull)"
+msgstr "忽略自动获取的路由 (route-nopull)"
+
+#: NetworkMgr/vpn_dialog.py:1078
+msgid "Manual (Static IPv6)"
+msgstr "手动（静态 IPv6）"
+
+#: NetworkMgr/vpn_dialog.py:1079
+msgid "Disabled / Ignore"
+msgstr "禁用 / 忽略"
+
+#: NetworkMgr/vpn_dialog.py:1087
+msgid "IPv6 Address:"
+msgstr "IPv6 地址："
+
+#: NetworkMgr/vpn_dialog.py:1095
+msgid "Prefix Length:"
+msgstr "前缀长度："
+
+#: NetworkMgr/vpn_dialog.py:1102
+msgid "IPv6 Gateway / Peer:"
+msgstr "IPv6 网关 / 对端："
+
+#: NetworkMgr/vpn_dialog.py:1116
+msgid "Static Routes (IPv6)"
+msgstr "静态路由 (IPv6)"
+
+#: NetworkMgr/vpn_dialog.py:1133
+msgid "Destination (CIDR)"
+msgstr "目标 (CIDR)"
+
+#: NetworkMgr/vpn_dialog.py:1154
+msgid "Network (e.g. fd00:10::/64)"
+msgstr "网络（例如 fd00:10::/64）"
+
+#: NetworkMgr/vpn_dialog.py:1156
+msgid "Gateway (optional)"
+msgstr "网关（可选）"
+
+#: NetworkMgr/vpn_dialog.py:1209
+msgid "Tunnel Name:"
+msgstr "隧道名称："
+
+#: NetworkMgr/vpn_dialog.py:1216
+msgid "IPv4 / IPv6 Addresses:"
+msgstr "IPv4 / IPv6 地址："
+
+#: NetworkMgr/vpn_dialog.py:1243
+msgid "MTU:"
+msgstr "MTU："
+
+#: NetworkMgr/vpn_dialog.py:1249
+msgid "Peer & Routed Networks"
+msgstr "对端与路由网络"
+
+#: NetworkMgr/vpn_dialog.py:1252
+msgid "Public Key:"
+msgstr "公钥："
+
+#: NetworkMgr/vpn_dialog.py:1259
+msgid "Preshared Key:"
+msgstr "预共享密钥："
+
+#: NetworkMgr/vpn_dialog.py:1272
+msgid "Endpoint:"
+msgstr "端点："
+
+#: NetworkMgr/vpn_dialog.py:1279
+msgid "Allowed IPs (Routes):"
+msgstr "允许的 IP（路由）："
+
+#: NetworkMgr/vpn_dialog.py:1285
+msgid "Persistent Keepalive:"
+msgstr "持久保活间隔："
+
+#: NetworkMgr/vpn_dialog.py:1305
+msgid "Gateway & Protocol"
+msgstr "网关与协议"
+
+#: NetworkMgr/vpn_dialog.py:1321
+msgid "Gateway (Server):"
+msgstr "网关（服务器）："
+
+#: NetworkMgr/vpn_dialog.py:1329
+msgid "Remote ID (Optional):"
+msgstr "远程 ID（可选）："
+
+#: NetworkMgr/vpn_dialog.py:1336
+msgid "Local ID / Group Name:"
+msgstr "本地 ID / 组名称："
+
+#: NetworkMgr/vpn_dialog.py:1338
+msgid "Optional client ID or IPsec group"
+msgstr "可选的客户端 ID 或 IPsec 组"
+
+#: NetworkMgr/vpn_dialog.py:1343
+msgid "Authentication"
+msgstr "身份验证"
+
+#: NetworkMgr/vpn_dialog.py:1347
+msgid "Pre-Shared Key (PSK):"
+msgstr "预共享密钥 (PSK)："
+
+#: NetworkMgr/vpn_dialog.py:1393
+msgid "NT Domain (Windows AD):"
+msgstr "NT 域 (Windows AD)："
+
+#: NetworkMgr/vpn_dialog.py:1396
+msgid "Optional (e.g. CORP)"
+msgstr "可选（例如 CORP）"
+
+#: NetworkMgr/vpn_dialog.py:1407
+msgid "Optional path to CA .pem/.crt"
+msgstr "CA .pem/.crt 的可选路径"
+
+#: NetworkMgr/vpn_dialog.py:1414
+msgid "Client Certificate:"
+msgstr "客户端证书："
+
+#: NetworkMgr/vpn_dialog.py:1425
+msgid "Client Private Key:"
+msgstr "客户端私钥："
+
+#: NetworkMgr/vpn_dialog.py:1436
+msgid "Private Key Password:"
+msgstr "私钥密码："
+
+#: NetworkMgr/vpn_dialog.py:1452
+msgid "IPsec / L2TP"
+msgstr "IPsec / L2TP"
+
+#: NetworkMgr/vpn_dialog.py:1461
+msgid "IPsec Phase 1 (IKE) & Phase 2 (ESP)"
+msgstr "IPsec 第 1 阶段 (IKE) 与第 2 阶段 (ESP)"
+
+#: NetworkMgr/vpn_dialog.py:1464
+msgid "Phase 1 Algorithms (IKE):"
+msgstr "第 1 阶段算法 (IKE)："
+
+#: NetworkMgr/vpn_dialog.py:1471
+msgid "Phase 2 Algorithms (ESP):"
+msgstr "第 2 阶段算法 (ESP)："
+
+#: NetworkMgr/vpn_dialog.py:1479
+msgid "Use IKEv1 Aggressive Mode"
+msgstr "使用 IKEv1 野蛮模式"
+
+#: NetworkMgr/vpn_dialog.py:1485
+msgid "L2TP / PPP Settings (Windows Server / mpd5)"
+msgstr "L2TP / PPP 设置 (Windows Server / mpd5)"
+
+#: NetworkMgr/vpn_dialog.py:1488
+msgid "L2TP UDP Port:"
+msgstr "L2TP UDP 端口："
+
+#: NetworkMgr/vpn_dialog.py:1494
+msgid "PPP MTU:"
+msgstr "PPP MTU："
+
+#: NetworkMgr/vpn_dialog.py:1501
+msgid "Allow MSCHAPv2 authentication (Recommended for Windows Server)"
+msgstr "允许 MSCHAPv2 身份验证（推荐用于 Windows Server）"
+
+#: NetworkMgr/vpn_dialog.py:1507
+msgid "Allow CHAP authentication"
+msgstr "允许 CHAP 身份验证"
+
+#: NetworkMgr/vpn_dialog.py:1512
+msgid "Allow PAP authentication"
+msgstr "允许 PAP 身份验证"
+
+#: NetworkMgr/vpn_dialog.py:1518
+msgid "Require MPPE point-to-point encryption"
+msgstr "要求 MPPE 点对点加密"
+
+#: NetworkMgr/vpn_dialog.py:1525
+msgid "Use this VPN connection as default route"
+msgstr "将此 VPN 连接用作默认路由"
+
+#: NetworkMgr/vpn_dialog.py:1530
+msgid "Phase 1/2 & PPP"
+msgstr "第 1/2 阶段与 PPP"
+
+#: NetworkMgr/vpn_dialog.py:1609
+msgid "Overwrite existing VPN connection?"
+msgstr "覆盖现有 VPN 连接？"
+
+#: NetworkMgr/vpn_dialog.py:1612
+#, python-format
+msgid "A VPN connection with profile ID \"%s\" already exists. Do you want to replace it?"
+msgstr "配置文件 ID 为“%s”的 VPN 连接已存在。是否要替换它？"
+
+#: NetworkMgr/vpn_dialog.py:1836
+msgid "Invalid VPN configuration"
+msgstr "VPN 配置无效"
+
+#: NetworkMgr/vpn_dialog.py:1848
+msgid "VPN Authentication Required"
+msgstr "需要 VPN 身份验证"
+
+#: NetworkMgr/vpn_dialog.py:1857
+#, python-format
+msgid "Authentication required for VPN %s"
+msgstr "VPN %s 需要身份验证"
