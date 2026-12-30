@@ -244,6 +244,209 @@ msgstr ""
 msgid "Key Password:"
 msgstr "Senha:"
 
+#: NetworkMgr/configuration.py:107 NetworkMgr/configuration.py:1906
+#: NetworkMgr/vpn_dialog.py:258 NetworkMgr/wifi_window.py:483
+msgid "Connected"
+msgstr "Conectado"
+
+#: NetworkMgr/configuration.py:1396 NetworkMgr/configuration.py:1804
+#: NetworkMgr/configuration.py:2086 NetworkMgr/wifi_window.py:177
+msgid "Status"
+msgstr "Status"
+
+#: NetworkMgr/configuration.py:2147
+msgid "_Wi-Fi Networks..."
+msgstr "Redes _Wi-Fi..."
+
+#: NetworkMgr/trayicon.py:619
+msgid "Wi-Fi Networks..."
+msgstr "Redes Wi-Fi..."
+
+#: NetworkMgr/configuration.py:2149
+msgid "Show the Wi-Fi networks in range and connect to one"
+msgstr "Mostrar as redes Wi-Fi ao alcance e conectar a uma delas"
+
+#: NetworkMgr/trayicon.py:713 NetworkMgr/wifi_window.py:501
+msgid "Scanning..."
+msgstr "Procurando..."
+
+#: NetworkMgr/wifi_window.py:77
+msgid "Open (no password)"
+msgstr "Aberta (sem senha)"
+
+#: NetworkMgr/wifi_window.py:79
+msgid "WPA3 (not supported)"
+msgstr "WPA3 (não suportado)"
+
+#: NetworkMgr/wifi_window.py:81
+#, python-format
+msgid "%s Enterprise"
+msgstr "%s Enterprise"
+
+#: NetworkMgr/wifi_window.py:82
+msgid "Secured"
+msgstr "Protegida"
+
+#: NetworkMgr/wifi_window.py:93
+msgid "excellent"
+msgstr "excelente"
+
+#: NetworkMgr/wifi_window.py:95
+msgid "good"
+msgstr "bom"
+
+#: NetworkMgr/wifi_window.py:97
+msgid "fair"
+msgstr "razoável"
+
+#: NetworkMgr/wifi_window.py:99
+msgid "weak"
+msgstr "fraco"
+
+#: NetworkMgr/wifi_window.py:111
+msgid "NetworkMgr — Wi-Fi Networks"
+msgstr "NetworkMgr — Redes Wi-Fi"
+
+#: NetworkMgr/wifi_window.py:151
+msgid "Wi-Fi _interface:"
+msgstr "_Interface Wi-Fi:"
+
+#: NetworkMgr/wifi_window.py:164
+msgid "Available _networks:"
+msgstr "_Redes disponíveis:"
+
+#: NetworkMgr/wifi_window.py:174
+msgid "Network"
+msgstr "Rede"
+
+#: NetworkMgr/wifi_window.py:175
+msgid "Signal"
+msgstr "Sinal"
+
+#: NetworkMgr/wifi_window.py:176
+msgid "Security"
+msgstr "Segurança"
+
+#: NetworkMgr/wifi_window.py:196
+msgid "_Connect"
+msgstr "_Conectar"
+
+#: NetworkMgr/wifi_window.py:197
+msgid "Connect to the selected network"
+msgstr "Conectar à rede selecionada"
+
+#: NetworkMgr/wifi_window.py:201
+msgid "_Disconnect"
+msgstr "_Desconectar"
+
+#: NetworkMgr/wifi_window.py:202
+msgid "Disconnect from the current network"
+msgstr "Desconectar da rede atual"
+
+#: NetworkMgr/wifi_window.py:206
+msgid "_Refresh"
+msgstr "_Atualizar"
+
+#: NetworkMgr/wifi_window.py:207
+msgid "Scan for networks again"
+msgstr "Procurar redes novamente"
+
+#: NetworkMgr/wifi_window.py:211 NetworkMgr/wifi_window.py:545
+msgid "Turn Wi-Fi _off"
+msgstr "Desli_gar Wi-Fi"
+
+#: NetworkMgr/wifi_window.py:215
+msgid "C_lose"
+msgstr "_Fechar"
+
+#: NetworkMgr/wifi_window.py:219
+msgid "_Settings..."
+msgstr "Configuraçõe_s..."
+
+#: NetworkMgr/wifi_window.py:220
+msgid "Open the network settings window"
+msgstr "Abrir a janela de configurações de rede"
+
+#: NetworkMgr/wifi_window.py:224
+msgid "Looking for Wi-Fi networks..."
+msgstr "Procurando redes Wi-Fi..."
+
+#: NetworkMgr/wifi_window.py:325
+msgid "Reading the Wi-Fi state timed out. Trying again shortly..."
+msgstr "A leitura do estado do Wi-Fi demorou demais. Tentando novamente em instantes..."
+
+#: NetworkMgr/wifi_window.py:376
+#, python-format
+msgid "Could not read the Wi-Fi state: %s"
+msgstr "Não foi possível ler o estado do Wi-Fi: %s"
+
+#: NetworkMgr/wifi_window.py:427
+msgid "No Wi-Fi interface was found."
+msgstr "Nenhuma interface Wi-Fi foi encontrada."
+
+#: NetworkMgr/wifi_window.py:438
+msgid "the network"
+msgstr "esta rede"
+
+#: NetworkMgr/wifi_window.py:442
+#, python-format
+msgid "Wi-Fi is turned off on %s. Use \"Turn Wi-Fi on\" to search for networks."
+msgstr "O Wi-Fi está desligado em %s. Use \"Ligar Wi-Fi\" para procurar redes."
+
+#: NetworkMgr/wifi_window.py:446
+#, python-format
+msgid "Connecting to %(ssid)s on %(card)s..."
+msgstr "Conectando-se a %(ssid)s em %(card)s..."
+
+#: NetworkMgr/wifi_window.py:453
+#, python-format
+msgid "Connected to %(ssid)s on %(card)s, signal %(signal)s."
+msgstr "Conectado a %(ssid)s em %(card)s, sinal %(signal)s."
+
+#: NetworkMgr/wifi_window.py:459
+#, python-format
+msgid "Connected to %(ssid)s on %(card)s."
+msgstr "Conectado a %(ssid)s em %(card)s."
+
+#: NetworkMgr/wifi_window.py:463
+msgid "Not connected. Choose a network below and press Connect."
+msgstr "Não conectado. Escolha uma rede abaixo e clique em Conectar."
+
+#: NetworkMgr/wifi_window.py:469
+#, python-format
+msgid "Looking for Wi-Fi networks on %s..."
+msgstr "Procurando redes Wi-Fi em %s..."
+
+#: NetworkMgr/wifi_window.py:485
+msgid "Connecting..."
+msgstr "Conectando..."
+
+#: NetworkMgr/wifi_window.py:503
+msgid "No networks found"
+msgstr "Nenhuma rede encontrada"
+
+#: NetworkMgr/wifi_window.py:543
+msgid "Turn Wi-Fi _on"
+msgstr "_Ligar Wi-Fi"
+
+#: networkmgr:82
+msgid "NetworkMgr could not start"
+msgstr "Não foi possível iniciar o NetworkMgr"
+
+#: networkmgr:83
+#, python-format
+msgid "NetworkMgr did not start because it could not create its instance lock (%(error)s). Starting without it could run several NetworkMgr icons at once."
+msgstr "O NetworkMgr não foi iniciado porque não conseguiu criar sua trava de instância (%(error)s). Iniciar sem ela poderia exibir vários ícones do NetworkMgr ao mesmo tempo."
+
+#: networkmgr:154
+#, python-format
+msgid "An older NetworkMgr is still running (PID %(pid)s). Log out and back in, or quit it and start NetworkMgr again, to use this version."
+msgstr "Uma versão anterior do NetworkMgr ainda está em execução (PID %(pid)s). Saia da sessão e entre novamente, ou feche-a e inicie o NetworkMgr outra vez, para usar esta versão."
+
+#: networkmgr:161
+msgid "NetworkMgr is already running"
+msgstr "O NetworkMgr já está em execução"
+
 #~ msgid "Enable Networking"
 #~ msgstr "Ativar Rede"
 
