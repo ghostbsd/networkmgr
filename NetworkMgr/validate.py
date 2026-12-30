@@ -8,8 +8,19 @@ only let through what each field can legitimately hold and return it in a
 normalized form. Anything else raises ValueError with a message for the user.
 """
 
+import gettext
+import os
+from platform import system
 import re
+import sys
 from ipaddress import IPv4Address, IPv4Network, IPv6Address
+
+_LOCALE_DIR = os.path.join(
+    '/usr/local' if system() == 'FreeBSD' else sys.prefix, 'share', 'locale'
+)
+gettext.bindtextdomain('NetworkMgr', _LOCALE_DIR)
+gettext.textdomain('NetworkMgr')
+_ = gettext.gettext
 
 # FreeBSD interface names such as em0, wlan0, epair0a or em0.10. Renamed
 # interfaces can be almost anything, so this only keeps to the characters
@@ -41,7 +52,7 @@ def interface(name):
         ValueError: when it is not a plain FreeBSD interface name.
     """
     if not INTERFACE_REGEX.fullmatch(name):
-        raise ValueError(f'"{name}" is not a valid interface name.')
+        raise ValueError(_('"%s" is not a valid interface name.') % name)
     return name
 
 
@@ -78,7 +89,10 @@ def ipv4_address(text, field):
     try:
         return str(IPv4Address(text.strip()))
     except ValueError:
-        raise ValueError(f'{field}: "{text}" is not a valid IPv4 address.') from None
+        raise ValueError(
+            _('%(field)s: "%(text)s" is not a valid IPv4 address.')
+            % {'field': field, 'text': text}
+        ) from None
 
 
 def ipv4_netmask(text):
@@ -98,7 +112,7 @@ def ipv4_netmask(text):
             whole internet on the link, so it is refused.
     """
     value = text.strip()
-    error = ValueError(f'Subnet Mask: "{text}" is not a valid netmask.')
+    error = ValueError(_('Subnet Mask: "%s" is not a valid netmask.') % text)
     if PREFIX_REGEX.fullmatch(value):
         if not 1 <= int(value) <= 32:
             raise error
@@ -133,8 +147,11 @@ def ipv6_address(text, field, allow_scope=False):
             that is not allowed or is not an interface name.
     """
     value = text.strip()
-    error = ValueError(f'{field}: "{text}" is not a valid IPv6 address.')
-    address, _, scope = value.partition('%')
+    error = ValueError(
+        _('%(field)s: "%(text)s" is not a valid IPv6 address.')
+        % {'field': field, 'text': text}
+    )
+    address, _sep, scope = value.partition('%')
     if scope or value.endswith('%'):
         if not allow_scope or not INTERFACE_REGEX.fullmatch(scope):
             raise error
@@ -166,7 +183,10 @@ def ip_address(text, field):
     try:
         return ipv6_address(text, field)
     except ValueError:
-        raise ValueError(f'{field}: "{text}" is not a valid IP address.') from None
+        raise ValueError(
+            _('%(field)s: "%(text)s" is not a valid IP address.')
+            % {'field': field, 'text': text}
+        ) from None
 
 
 def ipv6_prefixlen(text):
@@ -184,7 +204,9 @@ def ipv6_prefixlen(text):
     """
     value = text.strip()
     if not PREFIX_REGEX.fullmatch(value) or not 1 <= int(value) <= 128:
-        raise ValueError(f'Prefix Length: "{text}" must be a number from 1 to 128.')
+        raise ValueError(
+            _('Prefix Length: "%s" must be a number from 1 to 128.') % text
+        )
     return str(int(value))
 
 
@@ -208,11 +230,19 @@ def search_domains(text):
         # dropped, so "example.com.." leaves an empty label and is refused.
         labels = domain.removesuffix('.').split('.')
         if len(domain) > 253 or not all(LABEL_REGEX.fullmatch(label) for label in labels):
-            raise ValueError(f'Search domains: "{domain}" is not a valid domain name.')
+            raise ValueError(
+                _('Search domains: "%s" is not a valid domain name.') % domain
+            )
     joined = ' '.join(domains)
     if len(domains) > MAX_SEARCH_DOMAINS or len(joined) > MAX_SEARCH_LENGTH:
         raise ValueError(
-            f'Search domains: at most {MAX_SEARCH_DOMAINS} domains '
-            f'and {MAX_SEARCH_LENGTH} characters are allowed.'
+            _(
+                'Search domains: at most %(max_domains)d domains '
+                'and %(max_length)d characters are allowed.'
+            )
+            % {
+                'max_domains': MAX_SEARCH_DOMAINS,
+                'max_length': MAX_SEARCH_LENGTH,
+            }
         )
     return joined
