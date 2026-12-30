@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 
 import argparse
+from gettext import gettext as _
 import os
 import shutil
 import signal
@@ -78,10 +79,10 @@ def _show_error(title, message):
 def _report_lock_failure(err):
     """Explain why the tray did not start."""
     _show_error(
-        'NetworkMgr could not start',
-        'NetworkMgr did not start because it could not create its '
-        f'instance lock ({err}). Starting without it could run several '
-        'NetworkMgr icons at once.',
+        _('NetworkMgr could not start'),
+        _('NetworkMgr did not start because it could not create its '
+          'instance lock (%(error)s). Starting without it could run several '
+          'NetworkMgr icons at once.') % {'error': err},
     )
 
 
@@ -149,15 +150,15 @@ def main():
     legacy_pid = legacy_tray_pid()
     if legacy_pid is not None:
         release_instance_lock(instance_lock)
-        message = (
-            f'An older NetworkMgr is still running (PID {legacy_pid}). '
+        message = _(
+            'An older NetworkMgr is still running (PID %(pid)s). '
             'Log out and back in, or quit it and start NetworkMgr again, '
             'to use this version.'
-        )
+        ) % {'pid': legacy_pid}
         if args.show_networks:
             # Asked for explicitly (Settings, a terminal): say why nothing
             # opens. At autostart a dialog would only get in the way.
-            _show_error('NetworkMgr is already running', message)
+            _show_error(_('NetworkMgr is already running'), message)
         else:
             print(f'networkmgr: {message}', file=sys.stderr)
         return

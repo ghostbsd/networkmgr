@@ -1,2 +1,7 @@
+NetworkMgr/configuration.py
+NetworkMgr/trayicon.py
+NetworkMgr/validate.py
+NetworkMgr/vpn_dialog.py
+NetworkMgr/wifi_window.py
 networkmgr
 networkmgr_configuration

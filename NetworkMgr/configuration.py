@@ -9,8 +9,11 @@ settings to the running system through NetworkMgr.net_api. Every value is
 checked by NetworkMgr.validate first, since rc.conf runs as shell code.
 """
 
+import gettext
 import os
+from platform import system
 import re
+import sys
 import threading
 from subprocess import DEVNULL, PIPE, Popen, run
 
@@ -89,6 +92,30 @@ from NetworkMgr.vpn_dialog import (
     show_openvpn_not_installed_alert,
     show_wireguard_not_installed_alert,
 )
+
+_LOCALE_DIR = os.path.join(
+    '/usr/local' if system() == 'FreeBSD' else sys.prefix, 'share', 'locale'
+)
+gettext.bindtextdomain('NetworkMgr', _LOCALE_DIR)
+gettext.textdomain('NetworkMgr')
+_ = gettext.gettext
+
+
+def _translate_status(value):
+    """Translate known interface/VPN status and assignment-method tokens for display."""
+    labels = {
+        'Connected': _('Connected'),
+        'Connecting': _('Connecting'),
+        'Disconnected': _('Disconnected'),
+        'Disabled': _('Disabled'),
+        'Unplug': _('Unplug'),
+        'Unmanaged': _('Unmanaged'),
+        'Manual': _('Manual'),
+        'DHCP': _('DHCP'),
+        'SLAAC': _('SLAAC'),
+        'Saved': _('Saved'),
+    }
+    return labels.get(value, value)
 
 # What set_rc_conf lets into rc.conf: the characters an interface name,
 # address, netmask or keyword such as "WPA DHCP" can hold. No quote, $,
@@ -249,9 +276,9 @@ def save_interface_routes(nic, ipv4_routes, ipv6_routes, target_dir=INTERFACE_RO
         mask = (rt.get('netmask') or '').strip()
         gw = (rt.get('gateway') or '').strip()
         if net and mask and gw:
-            net_ok = validate.ipv4_address(net, 'Static Route Network')
+            net_ok = validate.ipv4_address(net, _('Static Route Network'))
             mask_ok = validate.ipv4_netmask(mask)
-            gw_ok = validate.ipv4_address(gw, 'Static Route Gateway')
+            gw_ok = validate.ipv4_address(gw, _('Static Route Gateway'))
             valid_r4.append((net_ok, mask_ok, gw_ok))
             lines.append(f'ipv4_route = {net_ok},{mask_ok},{gw_ok}')
     valid_r6 = []
@@ -260,9 +287,13 @@ def save_interface_routes(nic, ipv4_routes, ipv6_routes, target_dir=INTERFACE_RO
         plen = (rt6.get('prefixlen') or '64').strip().lstrip('/')
         gw6 = (rt6.get('gateway') or '').strip()
         if net6 and gw6:
-            net6_ok = validate.ipv6_address(net6.split('/')[0], 'IPv6 Static Route Prefix')
+            net6_ok = validate.ipv6_address(
+                net6.split('/')[0], _('IPv6 Static Route Prefix')
+            )
             plen_ok = validate.ipv6_prefixlen(plen)
-            gw6_ok = validate.ipv6_address(gw6, 'IPv6 Static Route Gateway', allow_scope=True)
+            gw6_ok = validate.ipv6_address(
+                gw6, _('IPv6 Static Route Gateway'), allow_scope=True
+            )
             valid_r6.append((net6_ok, plen_ok, gw6_ok))
             lines.append(f'ipv6_route = {net6_ok},{plen_ok},{gw6_ok}')
     lines.append('')
@@ -369,15 +400,16 @@ def apply_interface_routes(
 class NetCardConfigWindow(Gtk.Window):
     """The configuration window for one network interface."""
 
-    def edit_ipv4_setting(self, widget):
+    def edit_ipv4_setting(self, widget, value):
         """Switch the IPv4 tab between DHCP and manual entry.
 
         Args:
             widget (Gtk.RadioButton): the radio button that changed. Ignored
                 unless it is the one that became active.
+            value (str): the method the button stands for, "DHCP" or "Manual".
         """
         if widget.get_active():
-            self.method = widget.get_label()
+            self.method = value
             if self.method == "DHCP":
                 self.ip_input_address_entry.set_sensitive(False)
                 self.ip_input_mask_entry.set_sensitive(False)
@@ -453,7 +485,7 @@ class NetCardConfigWindow(Gtk.Window):
 
     def __init__(self, selected_nic=None, on_saved=None):
         # Build Default Window
-        Gtk.Window.__init__(self, title="Network Configuration")
+        Gtk.Window.__init__(self, title=_("Network Configuration"))
         self.set_default_size(580, 520)
         self.on_saved = on_saved
         self.nics = nics_list()
@@ -489,7 +521,7 @@ class NetCardConfigWindow(Gtk.Window):
         interface_combo_box.connect("changed", self.cbox_config_refresh)
 
         # Build Label to sit in front of the ComboBox
-        label_one = Gtk.Label(label="Interface:")
+        label_one = Gtk.Label(label=_("Interface:"))
         label_one.set_margin_top(15)
         label_one.set_margin_start(30)
 
@@ -499,10 +531,10 @@ class NetCardConfigWindow(Gtk.Window):
         interface_box.pack_end(interface_combo_box, True, True, 0)
 
         # Add radio button to toggle DHCP or not
-        self.rb_dhcp4 = Gtk.RadioButton.new_with_label(None, "DHCP")
+        self.rb_dhcp4 = Gtk.RadioButton.new_with_label(None, _("DHCP"))
         self.rb_dhcp4.set_margin_top(15)
         self.rb_manual4 = Gtk.RadioButton.new_with_label_from_widget(
-            self.rb_dhcp4, "Manual")
+            self.rb_dhcp4, _("Manual"))
         self.rb_manual4.set_margin_top(15)
         if self.current_settings["Assignment Method"] == "DHCP":
             self.rb_dhcp4.set_active(True)
@@ -510,7 +542,7 @@ class NetCardConfigWindow(Gtk.Window):
             self.rb_manual4.set_active(True)
         self.rb_manual4.join_group(self.rb_dhcp4)
 
-        radio_button_label = Gtk.Label(label="IPv4 Method:")
+        radio_button_label = Gtk.Label(label=_("IPv4 Method:"))
         radio_button_label.set_margin_top(15)
         radio_button_label.set_margin_start(30)
 
@@ -521,13 +553,13 @@ class NetCardConfigWindow(Gtk.Window):
         radio_box.pack_end(self.rb_manual4, True, True, 0)
 
         # Add Manual Address Field
-        ip_input_address_label = Gtk.Label(label="Address")
+        ip_input_address_label = Gtk.Label(label=_("Address"))
         ip_input_address_label.set_margin_top(15)
 
-        ip_input_mask_label = Gtk.Label(label="Subnet Mask")
+        ip_input_mask_label = Gtk.Label(label=_("Subnet Mask"))
         ip_input_mask_label.set_margin_top(15)
 
-        ip_input_gateway_label = Gtk.Label(label="Gateway")
+        ip_input_gateway_label = Gtk.Label(label=_("Gateway"))
         ip_input_gateway_label.set_margin_top(15)
 
         self.ip_input_address_entry = Gtk.Entry()
@@ -556,12 +588,12 @@ class NetCardConfigWindow(Gtk.Window):
         ip_entry_box.pack_start(self.ip_input_gateway_entry, False, False, 0)
 
         # Add DNS Server Settings
-        prymary_dns_label = Gtk.Label(label="Primary DNS Servers: ")
+        prymary_dns_label = Gtk.Label(label=_("Primary DNS Servers:"))
         prymary_dns_label.set_margin_top(15)
         prymary_dns_label.set_margin_end(58)
         prymary_dns_label.set_margin_start(30)
 
-        secondary_dns_label = Gtk.Label(label="Secondary DNS Servers: ")
+        secondary_dns_label = Gtk.Label(label=_("Secondary DNS Servers:"))
         secondary_dns_label.set_margin_top(15)
         secondary_dns_label.set_margin_end(58)
         secondary_dns_label.set_margin_start(30)
@@ -587,7 +619,7 @@ class NetCardConfigWindow(Gtk.Window):
         dns_entry_box2.pack_end(self.secondary_dns_entry, True, True, 0)
 
         # Add Search Domain Settings
-        search_label = Gtk.Label(label="Search domains: ")
+        search_label = Gtk.Label(label=_("Search domains:"))
         search_label.set_margin_top(15)
         search_label.set_margin_end(30)
         search_label.set_margin_start(30)
@@ -603,8 +635,8 @@ class NetCardConfigWindow(Gtk.Window):
         search_box.pack_start(search_label, False, False, 0)
         search_box.pack_end(self.search_entry, True, True, 0)
 
-        self.rb_dhcp4.connect("toggled", self.edit_ipv4_setting)
-        self.rb_manual4.connect("toggled", self.edit_ipv4_setting)
+        self.rb_dhcp4.connect("toggled", self.edit_ipv4_setting, "DHCP")
+        self.rb_manual4.connect("toggled", self.edit_ipv4_setting, "Manual")
 
         if self.current_settings["Assignment Method"] == "DHCP":
             self.ip_input_address_entry.set_sensitive(False)
@@ -654,7 +686,7 @@ class NetCardConfigWindow(Gtk.Window):
         interface_combo_box6.connect("changed", self.cbox_config_refresh)
 
         # Build Label to sit in front of the ComboBox
-        label_one6 = Gtk.Label(label="Interface:")
+        label_one6 = Gtk.Label(label=_("Interface:"))
         label_one6.set_margin_top(15)
         label_one6.set_margin_start(30)
 
@@ -664,11 +696,11 @@ class NetCardConfigWindow(Gtk.Window):
         interface_box6.pack_end(interface_combo_box6, True, True, 0)
 
         # Add radio button to toggle SLAAC or Manual
-        self.rb_slaac6 = Gtk.RadioButton.new_with_label(None, "SLAAC")
+        self.rb_slaac6 = Gtk.RadioButton.new_with_label(None, _("SLAAC"))
         self.rb_slaac6.set_margin_top(15)
         self.rb_slaac6.connect("toggled", self.edit_ipv6_setting, "SLAAC")
         self.rb_manual6 = Gtk.RadioButton.new_with_label_from_widget(
-            self.rb_slaac6, "Manual")
+            self.rb_slaac6, _("Manual"))
         self.rb_manual6.set_margin_top(15)
         self.rb_manual6.join_group(self.rb_slaac6)
         self.rb_manual6.connect("toggled", self.edit_ipv6_setting, "Manual")
@@ -679,7 +711,7 @@ class NetCardConfigWindow(Gtk.Window):
         else:
             self.rb_slaac6.set_active(True)
 
-        radio_button_label6 = Gtk.Label(label="IPv6 Method:")
+        radio_button_label6 = Gtk.Label(label=_("IPv6 Method:"))
         radio_button_label6.set_margin_top(15)
         radio_button_label6.set_margin_start(30)
 
@@ -690,13 +722,13 @@ class NetCardConfigWindow(Gtk.Window):
         radio_box6.pack_end(self.rb_manual6, True, True, 0)
 
         # Add Manual Address Field
-        ip_input_address_label6 = Gtk.Label(label="Address")
+        ip_input_address_label6 = Gtk.Label(label=_("Address"))
         ip_input_address_label6.set_margin_top(15)
 
-        ip_input_mask_label6 = Gtk.Label(label="Prefix Length")
+        ip_input_mask_label6 = Gtk.Label(label=_("Prefix Length"))
         ip_input_mask_label6.set_margin_top(15)
 
-        ip_input_gateway_label6 = Gtk.Label(label="Gateway")
+        ip_input_gateway_label6 = Gtk.Label(label=_("Gateway"))
         ip_input_gateway_label6.set_margin_top(15)
 
         self.ip_input_address_entry6 = Gtk.Entry()
@@ -720,12 +752,12 @@ class NetCardConfigWindow(Gtk.Window):
         ip_entry_box6.pack_start(self.ip_input_gateway_entry6, False, False, 0)
 
         # Add DNS Server Settings
-        prymary_dns_label6 = Gtk.Label(label="Primary DNS Servers: ")
+        prymary_dns_label6 = Gtk.Label(label=_("Primary DNS Servers:"))
         prymary_dns_label6.set_margin_top(15)
         prymary_dns_label6.set_margin_end(58)
         prymary_dns_label6.set_margin_start(30)
 
-        secondary_dns_label6 = Gtk.Label(label="Secondary DNS Servers: ")
+        secondary_dns_label6 = Gtk.Label(label=_("Secondary DNS Servers:"))
         secondary_dns_label6.set_margin_top(15)
         secondary_dns_label6.set_margin_end(58)
         secondary_dns_label6.set_margin_start(30)
@@ -740,7 +772,7 @@ class NetCardConfigWindow(Gtk.Window):
 
         # Add Search Domain Settings
 
-        search_label6 = Gtk.Label(label="Search domains: ")
+        search_label6 = Gtk.Label(label=_("Search domains:"))
         search_label6.set_margin_top(15)
         search_label6.set_margin_end(30)
         search_label6.set_margin_start(30)
@@ -790,12 +822,12 @@ class NetCardConfigWindow(Gtk.Window):
         # nb.set_sensitive(False)
         # Build Save & Cancel Buttons
 
-        self.save_button = Gtk.Button(label="Save")
+        self.save_button = Gtk.Button(label=_("Save"))
         self.save_button.set_margin_bottom(10)
         self.save_button.set_margin_start(10)
         self.save_button.connect("clicked", self.commit_pending_changes)
         self.save_button.set_sensitive(False)
-        cancel_button = Gtk.Button(label="Cancel")
+        cancel_button = Gtk.Button(label=_("Cancel"))
         cancel_button.set_margin_bottom(10)
         cancel_button.connect("clicked", self.discard_pending_changes)
         buttons_window = Gtk.Box(orientation=0, spacing=10)
@@ -804,16 +836,16 @@ class NetCardConfigWindow(Gtk.Window):
 
         # Apply Tab 1 content and formatting to the notebook
         nb.append_page(grid_one)
-        nb.set_tab_label_text(grid_one, "IPv4 Settings")
+        nb.set_tab_label_text(grid_one, _("IPv4 Settings"))
 
         # Apply Tab 2 content and formatting to the notebook
         nb.append_page(grid_one6)
-        nb.set_tab_label_text(grid_one6, "IPv6 Settings")
+        nb.set_tab_label_text(grid_one6, _("IPv6 Settings"))
 
         # Apply Tab 3 (VPN Settings) to the notebook
         vpn_tab = self._build_vpn_tab()
         nb.append_page(vpn_tab)
-        nb.set_tab_label_text(vpn_tab, "VPN Settings")
+        nb.set_tab_label_text(vpn_tab, _("VPN Settings"))
 
         # Put all the widgets together into one window
         main_box = Gtk.Box(orientation=1, spacing=0)
@@ -828,14 +860,14 @@ class NetCardConfigWindow(Gtk.Window):
         vbox.set_margin_end(20)
         vbox.set_margin_bottom(10)
 
-        lbl = Gtk.Label(label="Static Routes (IPv4):")
+        lbl = Gtk.Label(label=_("Static Routes (IPv4):"))
         lbl.set_halign(Gtk.Align.START)
         vbox.pack_start(lbl, False, False, 0)
 
         self.nic_r4_store = Gtk.ListStore(str, str, str)
         self.nic_r4_tree = Gtk.TreeView(model=self.nic_r4_store)
         for idx, (col_title, width) in enumerate(
-            (("Destination Network", 150), ("Subnet Mask", 140), ("Gateway", 140))
+            ((_("Destination Network"), 150), (_("Subnet Mask"), 140), (_("Gateway"), 140))
         ):
             renderer = Gtk.CellRendererText()
             col = Gtk.TreeViewColumn(col_title, renderer, text=idx)
@@ -851,15 +883,15 @@ class NetCardConfigWindow(Gtk.Window):
 
         add_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.nic_r4_net = Gtk.Entry()
-        self.nic_r4_net.set_placeholder_text("Network (10.8.0.0)")
+        self.nic_r4_net.set_placeholder_text(_("Network (10.8.0.0)"))
         self.nic_r4_mask = Gtk.Entry()
-        self.nic_r4_mask.set_placeholder_text("Mask (255.255.255.0)")
+        self.nic_r4_mask.set_placeholder_text(_("Mask (255.255.255.0)"))
         self.nic_r4_gw = Gtk.Entry()
-        self.nic_r4_gw.set_placeholder_text("Gateway (192.168.1.1)")
+        self.nic_r4_gw.set_placeholder_text(_("Gateway (192.168.1.1)"))
 
-        add_btn = Gtk.Button(label="Add Route")
+        add_btn = Gtk.Button(label=_("Add Route"))
         add_btn.connect("clicked", self._on_add_nic_r4)
-        del_btn = Gtk.Button(label="Remove")
+        del_btn = Gtk.Button(label=_("Remove"))
         del_btn.connect("clicked", self._on_del_nic_r4)
 
         add_bar.pack_start(self.nic_r4_net, True, True, 0)
@@ -895,14 +927,14 @@ class NetCardConfigWindow(Gtk.Window):
         vbox.set_margin_end(20)
         vbox.set_margin_bottom(10)
 
-        lbl = Gtk.Label(label="Static Routes (IPv6):")
+        lbl = Gtk.Label(label=_("Static Routes (IPv6):"))
         lbl.set_halign(Gtk.Align.START)
         vbox.pack_start(lbl, False, False, 0)
 
         self.nic_r6_store = Gtk.ListStore(str, str, str)
         self.nic_r6_tree = Gtk.TreeView(model=self.nic_r6_store)
         for idx, (col_title, width) in enumerate(
-            (("Destination Prefix", 170), ("Prefix Length", 100), ("Gateway", 160))
+            ((_("Destination Prefix"), 170), (_("Prefix Length"), 100), (_("Gateway"), 160))
         ):
             renderer = Gtk.CellRendererText()
             col = Gtk.TreeViewColumn(col_title, renderer, text=idx)
@@ -918,16 +950,16 @@ class NetCardConfigWindow(Gtk.Window):
 
         add_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         self.nic_r6_net = Gtk.Entry()
-        self.nic_r6_net.set_placeholder_text("Prefix (fd00:10::)")
+        self.nic_r6_net.set_placeholder_text(_("Prefix (fd00:10::)"))
         self.nic_r6_plen = Gtk.Entry()
         self.nic_r6_plen.set_placeholder_text("64")
         self.nic_r6_plen.set_width_chars(6)
         self.nic_r6_gw = Gtk.Entry()
-        self.nic_r6_gw.set_placeholder_text("Gateway (fd00::1)")
+        self.nic_r6_gw.set_placeholder_text(_("Gateway (fd00::1)"))
 
-        add_btn = Gtk.Button(label="Add Route")
+        add_btn = Gtk.Button(label=_("Add Route"))
         add_btn.connect("clicked", self._on_add_nic_r6)
-        del_btn = Gtk.Button(label="Remove")
+        del_btn = Gtk.Button(label=_("Remove"))
         del_btn.connect("clicked", self._on_del_nic_r6)
 
         add_bar.pack_start(self.nic_r6_net, True, True, 0)
@@ -1055,7 +1087,9 @@ class NetCardConfigWindow(Gtk.Window):
         """
         nic = validate.interface(self.current_settings["Active Interface"])
         if nic not in self.nics:
-            raise ValueError(f'"{nic}" is not one of this system\'s interfaces.')
+            raise ValueError(
+                _('"%s" is not one of this system\'s interfaces.') % nic
+            )
         settings = {'nic': nic, 'inet': '', 'netmask': ''}
         if self.method == 'DHCP':
             # Saving DHCP briefly puts the current address back while
@@ -1063,7 +1097,7 @@ class NetCardConfigWindow(Gtk.Window):
             # ifconfig reported, so an empty or odd value just skips that.
             try:
                 settings['inet'] = validate.ipv4_address(
-                    self.ip_input_address_entry.get_text(), 'Address')
+                    self.ip_input_address_entry.get_text(), _('Address'))
                 settings['netmask'] = validate.ipv4_netmask(
                     self.ip_input_mask_entry.get_text())
             except ValueError:
@@ -1073,14 +1107,14 @@ class NetCardConfigWindow(Gtk.Window):
             dns2 = self.secondary_dns_entry.get_text().strip()
             settings.update({
                 'inet': validate.ipv4_address(
-                    self.ip_input_address_entry.get_text(), 'Address'),
+                    self.ip_input_address_entry.get_text(), _('Address')),
                 'netmask': validate.ipv4_netmask(
                     self.ip_input_mask_entry.get_text()),
-                'defaultrouter': validate.ipv4_address(gateway, 'Gateway')
+                'defaultrouter': validate.ipv4_address(gateway, _('Gateway'))
                 if gateway else '',
                 'dns1': validate.ip_address(
-                    self.prymary_dns_entry.get_text(), 'Primary DNS Server'),
-                'dns2': validate.ip_address(dns2, 'Secondary DNS Server')
+                    self.prymary_dns_entry.get_text(), _('Primary DNS Server')),
+                'dns2': validate.ip_address(dns2, _('Secondary DNS Server'))
                 if dns2 else '',
                 'search': validate.search_domains(self.search_entry.get_text()),
             })
@@ -1090,29 +1124,37 @@ class NetCardConfigWindow(Gtk.Window):
             dns6 = self.prymary_dns_entry6.get_text().strip()
             settings.update({
                 'inet6': validate.ipv6_address(
-                    self.ip_input_address_entry6.get_text(), 'IPv6 Address'),
+                    self.ip_input_address_entry6.get_text(), _('IPv6 Address')),
                 'prefixlen': validate.ipv6_prefixlen(prefixlen),
                 'gateway6': validate.ipv6_address(
-                    gateway6, 'IPv6 Gateway', allow_scope=True)
+                    gateway6, _('IPv6 Gateway'), allow_scope=True)
                 if gateway6 else '',
-                'dns6': validate.ipv6_address(dns6, 'IPv6 DNS Server')
+                'dns6': validate.ipv6_address(dns6, _('IPv6 DNS Server'))
                 if dns6 else '',
             })
         scope = settings.get('gateway6', '').partition('%')[2]
         if scope and scope != nic:
             raise ValueError(
-                f'IPv6 Gateway: the "%{scope}" zone does not match the '
-                f'interface being configured, {nic}.')
+                _(
+                    'IPv6 Gateway: the "%(zone)s" zone does not match the '
+                    'interface being configured, %(nic)s.'
+                )
+                % {'zone': f'%{scope}', 'nic': nic}
+            )
         if hasattr(self, 'nic_r4_store'):
             for r in self.nic_r4_store:
-                validate.ipv4_address(r[0], 'Static Route Network')
+                validate.ipv4_address(r[0], _('Static Route Network'))
                 validate.ipv4_netmask(r[1])
-                validate.ipv4_address(r[2], 'Static Route Gateway')
+                validate.ipv4_address(r[2], _('Static Route Gateway'))
         if hasattr(self, 'nic_r6_store'):
             for r6 in self.nic_r6_store:
-                validate.ipv6_address(r6[0].split('/')[0], 'IPv6 Static Route Prefix')
+                validate.ipv6_address(
+                    r6[0].split('/')[0], _('IPv6 Static Route Prefix')
+                )
                 validate.ipv6_prefixlen(r6[1].lstrip('/'))
-                validate.ipv6_address(r6[2], 'IPv6 Static Route Gateway', allow_scope=True)
+                validate.ipv6_address(
+                    r6[2], _('IPv6 Static Route Gateway'), allow_scope=True
+                )
         return settings
 
     def show_invalid_entry(self, message):
@@ -1126,7 +1168,7 @@ class NetCardConfigWindow(Gtk.Window):
             modal=True,
             message_type=Gtk.MessageType.ERROR,
             buttons=Gtk.ButtonsType.OK,
-            text="Invalid network setting",
+            text=_("Invalid network setting"),
         )
         dialog.format_secondary_text(message)
         dialog.run()
@@ -1339,18 +1381,19 @@ class NetCardConfigWindow(Gtk.Window):
         vbox.set_border_width(12)
 
         # Columns: display_name, type_label, gateway, status,
-        #          profile_id, vpn_type, config_path, needs_auth, username
+        #          profile_id, vpn_type, config_path, needs_auth, username,
+        #          raw_state (untranslated token for logic comparisons)
         self.vpn_store = Gtk.ListStore(
-            str, str, str, str, str, str, str, bool, str
+            str, str, str, str, str, str, str, bool, str, str
         )
         self.vpn_tree = Gtk.TreeView(model=self.vpn_store)
         self.vpn_tree.set_headers_visible(True)
 
         columns = [
-            ("Name", 0, 150),
-            ("Type", 1, 90),
-            ("Gateway", 2, 160),
-            ("Status", 3, 100),
+            (_("Name"), 0, 150),
+            (_("Type"), 1, 90),
+            (_("Gateway"), 2, 160),
+            (_("Status"), 3, 100),
         ]
         for title, col_idx, min_width in columns:
             renderer = Gtk.CellRendererText()
@@ -1369,27 +1412,27 @@ class NetCardConfigWindow(Gtk.Window):
         btn_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         vbox.pack_start(btn_bar, False, False, 0)
 
-        import_btn = Gtk.Button(label="Import VPN...")
+        import_btn = Gtk.Button(label=_("Import VPN..."))
         import_btn.connect("clicked", self.on_import_vpn_clicked)
         btn_bar.pack_start(import_btn, False, False, 0)
 
-        new_btn = Gtk.Button(label="New OpenVPN")
+        new_btn = Gtk.Button(label=_("New OpenVPN"))
         new_btn.connect("clicked", self.on_new_vpn_clicked)
         btn_bar.pack_start(new_btn, False, False, 0)
 
-        new_ipsec_btn = Gtk.Button(label="New IPsec / L2TP")
+        new_ipsec_btn = Gtk.Button(label=_("New IPsec / L2TP"))
         new_ipsec_btn.connect("clicked", self.on_new_ipsec_clicked)
         btn_bar.pack_start(new_ipsec_btn, False, False, 0)
 
-        edit_btn = Gtk.Button(label="Edit")
+        edit_btn = Gtk.Button(label=_("Edit"))
         edit_btn.connect("clicked", self.on_edit_vpn_clicked)
         btn_bar.pack_start(edit_btn, False, False, 0)
 
-        toggle_btn = Gtk.Button(label="Connect / Disconnect")
+        toggle_btn = Gtk.Button(label=_("Connect / Disconnect"))
         toggle_btn.connect("clicked", self.on_toggle_vpn_clicked)
         btn_bar.pack_start(toggle_btn, False, False, 0)
 
-        delete_btn = Gtk.Button(label="Delete")
+        delete_btn = Gtk.Button(label=_("Delete"))
         delete_btn.connect("clicked", self.on_delete_vpn_clicked)
         btn_bar.pack_end(delete_btn, False, False, 0)
 
@@ -1404,46 +1447,52 @@ class NetCardConfigWindow(Gtk.Window):
 
         ovpn_info = openvpn_dictionary()
         for pid, meta in ovpn_info.get('configs', {}).items():
+            raw_state = meta.get('state', 'Disconnected')
             self.vpn_store.append([
                 meta.get('info', pid),
                 'OpenVPN',
                 meta.get('gateway', ''),
-                meta.get('state', 'Disconnected'),
+                _translate_status(raw_state),
                 pid,
                 'openvpn',
                 meta.get('path', ''),
                 bool(meta.get('needs_auth', False)),
                 meta.get('username', ''),
+                raw_state,
             ])
 
         wg_info = wg_dictionary(wg_service_state())
         for pid, meta in wg_info.get('configs', {}).items():
+            raw_state = meta.get('state', 'Disconnected')
             self.vpn_store.append([
                 meta.get('info', pid),
                 'WireGuard',
                 meta.get('gateway', ''),
-                meta.get('state', 'Disconnected'),
+                _translate_status(raw_state),
                 pid,
                 'wireguard',
                 meta.get('path', ''),
                 False,
                 '',
+                raw_state,
             ])
 
         ipsec_info = ipsec_dictionary()
         for pid, meta in ipsec_info.get('configs', {}).items():
             proto = meta.get('protocol', 'l2tp-ipsec')
             type_label = 'L2TP / IPsec' if proto == 'l2tp-ipsec' else 'IPsec (IKEv2/v1)'
+            raw_state = meta.get('state', 'Disconnected')
             self.vpn_store.append([
                 meta.get('info', pid),
                 type_label,
                 meta.get('gateway', ''),
-                meta.get('state', 'Disconnected'),
+                _translate_status(raw_state),
                 pid,
                 'ipsec',
                 meta.get('path', ''),
                 False,
                 proto,
+                raw_state,
             ])
 
     def _selected_vpn_row(self):
@@ -1456,7 +1505,7 @@ class NetCardConfigWindow(Gtk.Window):
             'name': model[tree_iter][0],
             'type_label': model[tree_iter][1],
             'gateway': model[tree_iter][2],
-            'state': model[tree_iter][3],
+            'state': model[tree_iter][9],
             'profile_id': model[tree_iter][4],
             'vpn_type': model[tree_iter][5],
             'path': model[tree_iter][6],
@@ -1618,49 +1667,52 @@ class ChooseVPNTypeDialog(Gtk.Dialog):
     CONNECTION_TYPES = (
         (
             'openvpn',
-            'OpenVPN',
-            'Compatible with OpenVPN servers (.ovpn / TLS / Password / Static Key).',
+            _('OpenVPN'),
+            _('Compatible with OpenVPN servers (.ovpn / TLS / Password / Static Key).'),
         ),
         (
             'l2tp-ipsec',
-            'Layer 2 Tunneling Protocol (L2TP / IPsec)',
-            'Compatible with Windows Server VPN, MikroTik, Ubiquiti, FortiGate, and L2TP/IPsec gateways.',
+            _('Layer 2 Tunneling Protocol (L2TP / IPsec)'),
+            _(
+                'Compatible with Windows Server VPN, MikroTik, Ubiquiti, '
+                'FortiGate, and L2TP/IPsec gateways.'
+            ),
         ),
         (
             'ikev2-eap',
-            'IPsec / IKEv2 (StrongSwan — EAP / Windows Server IKEv2)',
-            'Compatible with Windows Server Always On VPN and IKEv2 EAP-MSCHAPv2 gateways.',
+            _('IPsec / IKEv2 (StrongSwan — EAP / Windows Server IKEv2)'),
+            _('Compatible with Windows Server Always On VPN and IKEv2 EAP-MSCHAPv2 gateways.'),
         ),
         (
             'ikev2-psk',
-            'IPsec / IKEv2 with Pre-Shared Key (PSK)',
-            'Standard IKEv2 tunnel authenticated with a Pre-Shared Key.',
+            _('IPsec / IKEv2 with Pre-Shared Key (PSK)'),
+            _('Standard IKEv2 tunnel authenticated with a Pre-Shared Key.'),
         ),
         (
             'ikev2-cert',
-            'IPsec / IKEv2 with X.509 Certificates',
-            'Standard IKEv2 tunnel authenticated with client and CA certificates.',
+            _('IPsec / IKEv2 with X.509 Certificates'),
+            _('Standard IKEv2 tunnel authenticated with client and CA certificates.'),
         ),
         (
             'ikev1-xauth',
-            'Cisco Compatible VPN (IPsec / IKEv1 XAuth + PSK)',
-            'Compatible with Cisco IPsec / IKEv1 XAuth gateways.',
+            _('Cisco Compatible VPN (IPsec / IKEv1 XAuth + PSK)'),
+            _('Compatible with Cisco IPsec / IKEv1 XAuth gateways.'),
         ),
         (
             'wireguard',
-            'WireGuard',
-            'Modern high-performance WireGuard VPN tunnel (wg-quick).',
+            _('WireGuard'),
+            _('Modern high-performance WireGuard VPN tunnel (wg-quick).'),
         ),
         (
             'import',
-            'Import a saved VPN configuration...',
-            'Import an existing .ovpn, .conf, .ipsec, or .sswan configuration file.',
+            _('Import a saved VPN configuration...'),
+            _('Import an existing .ovpn, .conf, .ipsec, or .sswan configuration file.'),
         ),
     )
 
     def __init__(self, parent=None):
         super().__init__(
-            title="Choose a Connection Type",
+            title=_("Choose a Connection Type"),
             transient_for=parent,
             flags=0,
         )
@@ -1668,14 +1720,14 @@ class ChooseVPNTypeDialog(Gtk.Dialog):
         self.set_border_width(12)
         self.add_buttons(
             Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL,
-            "Create...", Gtk.ResponseType.ACCEPT,
+            _("Create..."), Gtk.ResponseType.ACCEPT,
         )
 
         content = self.get_content_area()
         content.set_spacing(10)
 
         intro = Gtk.Label(
-            label="Select the type of VPN connection you wish to create or import:"
+            label=_("Select the type of VPN connection you wish to create or import:")
         )
         intro.set_halign(Gtk.Align.START)
         attrs = Pango.AttrList()
@@ -1715,7 +1767,7 @@ class SavedWiFiNetworksDialog(Gtk.Dialog):
 
     def __init__(self, parent=None, wifi_nics=None, on_changed=None):
         super().__init__(
-            title="Saved Wi-Fi Networks",
+            title=_("Saved Wi-Fi Networks"),
             transient_for=parent,
             modal=True,
         )
@@ -1729,7 +1781,10 @@ class SavedWiFiNetworksDialog(Gtk.Dialog):
         content.set_spacing(10)
 
         header = Gtk.Label(
-            label="Manage saved wireless networks. Select one or more networks to forget their credentials."
+            label=_(
+                "Manage saved wireless networks. Select one or more networks "
+                "to forget their credentials."
+            )
         )
         header.set_xalign(0.0)
         header.set_line_wrap(True)
@@ -1744,9 +1799,9 @@ class SavedWiFiNetworksDialog(Gtk.Dialog):
         selection.connect("changed", self._on_selection_changed)
 
         for title, col_idx, min_w in (
-            ("Network (SSID)", 0, 240),
-            ("Interface", 1, 100),
-            ("Status", 2, 110),
+            (_("Network (SSID)"), 0, 240),
+            (_("Interface"), 1, 100),
+            (_("Status"), 2, 110),
         ):
             renderer = Gtk.CellRendererText()
             column = Gtk.TreeViewColumn(title, renderer, text=col_idx)
@@ -1768,18 +1823,18 @@ class SavedWiFiNetworksDialog(Gtk.Dialog):
         action_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         content.pack_start(action_bar, False, False, 0)
 
-        self.refresh_btn = Gtk.Button(label="Refresh")
+        self.refresh_btn = Gtk.Button(label=_("Refresh"))
         self.refresh_btn.connect("clicked", lambda _w: self.refresh_networks())
         action_bar.pack_start(self.refresh_btn, False, False, 0)
 
-        self.forget_btn = Gtk.Button(label="Forget Network")
+        self.forget_btn = Gtk.Button(label=_("Forget Network"))
         self.forget_btn.set_tooltip_text(
-            "Remove the selected wireless network(s) from saved credentials"
+            _("Remove the selected wireless network(s) from saved credentials")
         )
         self.forget_btn.connect("clicked", self.on_forget_clicked)
         action_bar.pack_start(self.forget_btn, False, False, 0)
 
-        close_btn = Gtk.Button(label="Close")
+        close_btn = Gtk.Button(label=_("Close"))
         close_btn.connect("clicked", lambda _w: self.response(Gtk.ResponseType.CLOSE))
         action_bar.pack_end(close_btn, False, False, 0)
 
@@ -1812,17 +1867,19 @@ class SavedWiFiNetworksDialog(Gtk.Dialog):
         self.forget_btn.set_sensitive(can_forget)
         if selected and not can_forget:
             self.forget_btn.set_tooltip_text(
-                "wpa_supplicant is not running on the selected interface; "
-                "enable Wi-Fi to forget saved networks."
+                _(
+                    "wpa_supplicant is not running on the selected interface; "
+                    "enable Wi-Fi to forget saved networks."
+                )
             )
         else:
             self.forget_btn.set_tooltip_text(
-                "Remove the selected wireless network(s) from saved credentials"
+                _("Remove the selected wireless network(s) from saved credentials")
             )
         if len(selected) > 1:
-            self.forget_btn.set_label(f"Forget {len(selected)} Networks")
+            self.forget_btn.set_label(_("Forget %d Networks") % len(selected))
         else:
-            self.forget_btn.set_label("Forget Network")
+            self.forget_btn.set_label(_("Forget Network"))
 
     def refresh_networks(self):
         """Reload saved Wi-Fi networks from wpa_supplicant across Wi-Fi interfaces."""
@@ -1846,11 +1903,11 @@ class SavedWiFiNetworksDialog(Gtk.Dialog):
                 seen.add(key)
                 flags = net.get('flags', '')
                 if 'CURRENT' in flags:
-                    status = 'Connected'
+                    status = _('Connected')
                 elif 'DISABLED' in flags:
-                    status = 'Disabled'
+                    status = _('Disabled')
                 else:
-                    status = 'Saved'
+                    status = _('Saved')
                 self.list_store.append([ssid, nic, status, True])
 
         conf_fallback_used = False
@@ -1865,7 +1922,7 @@ class SavedWiFiNetworksDialog(Gtk.Dialog):
                             continue
                         seen.add(key)
                         self.list_store.append(
-                            [ssid, nic, 'Saved (daemon offline)', False]
+                            [ssid, nic, _('Saved (daemon offline)'), False]
                         )
 
         count = len(self.list_store)
@@ -1873,27 +1930,40 @@ class SavedWiFiNetworksDialog(Gtk.Dialog):
             unavail_str = ', '.join(unavailable_nics)
             if count == 0:
                 self.status_label.set_text(
-                    f"wpa_supplicant is unavailable on {unavail_str}; "
-                    "saved networks could not be loaded."
+                    _(
+                        "wpa_supplicant is unavailable on %s; "
+                        "saved networks could not be loaded."
+                    ) % unavail_str
                 )
             elif conf_fallback_used:
-                noun = "network" if count == 1 else "networks"
-                self.status_label.set_text(
-                    f"{count} saved Wi-Fi {noun} "
-                    f"(wpa_supplicant offline on {unavail_str}; read from config)."
-                )
+                if count == 1:
+                    msg = _(
+                        "1 saved Wi-Fi network "
+                        "(wpa_supplicant offline on %s; read from config)."
+                    ) % unavail_str
+                else:
+                    msg = _(
+                        "%(count)d saved Wi-Fi networks "
+                        "(wpa_supplicant offline on %(nics)s; read from config)."
+                    ) % {'count': count, 'nics': unavail_str}
+                self.status_label.set_text(msg)
             else:
-                noun = "network" if count == 1 else "networks"
-                self.status_label.set_text(
-                    f"{count} saved Wi-Fi {noun} "
-                    f"(wpa_supplicant unavailable on {unavail_str})."
-                )
+                if count == 1:
+                    msg = _(
+                        "1 saved Wi-Fi network (wpa_supplicant unavailable on %s)."
+                    ) % unavail_str
+                else:
+                    msg = _(
+                        "%(count)d saved Wi-Fi networks "
+                        "(wpa_supplicant unavailable on %(nics)s)."
+                    ) % {'count': count, 'nics': unavail_str}
+                self.status_label.set_text(msg)
         elif count == 0:
-            self.status_label.set_text("No saved Wi-Fi networks found.")
+            self.status_label.set_text(_("No saved Wi-Fi networks found."))
         elif count == 1:
-            self.status_label.set_text("1 saved Wi-Fi network.")
+            self.status_label.set_text(_("1 saved Wi-Fi network."))
         else:
-            self.status_label.set_text(f"{count} saved Wi-Fi networks.")
+            self.status_label.set_text(_("%d saved Wi-Fi networks.") % count)
         self._on_selection_changed(self.tree_view.get_selection())
 
     def on_forget_clicked(self, _widget):
@@ -1905,20 +1975,20 @@ class SavedWiFiNetworksDialog(Gtk.Dialog):
             return
         if len(selected) == 1:
             ssid, nic = selected[0]
-            prompt = f'Forget Wi-Fi network "{ssid}"?'
-            detail = (
-                f'Saved credentials for "{ssid}" on {nic} will be removed. '
+            prompt = _('Forget Wi-Fi network "%s"?') % ssid
+            detail = _(
+                'Saved credentials for "%(ssid)s" on %(nic)s will be removed. '
                 'You will need to re-enter the password to connect again.'
-            )
+            ) % {'ssid': ssid, 'nic': nic}
         else:
             names = ', '.join(s for s, _ in selected[:5])
             if len(selected) > 5:
-                names += f' (+{len(selected) - 5} more)'
-            prompt = f'Forget {len(selected)} saved Wi-Fi networks?'
-            detail = (
-                f'Saved credentials for {names} will be removed. '
+                names += _(' (+%d more)') % (len(selected) - 5)
+            prompt = _('Forget %d saved Wi-Fi networks?') % len(selected)
+            detail = _(
+                'Saved credentials for %s will be removed. '
                 'You will need to re-enter passwords to connect again.'
-            )
+            ) % names
 
         confirm = Gtk.MessageDialog(
             transient_for=self,
@@ -1956,10 +2026,10 @@ class SavedWiFiNetworksDialog(Gtk.Dialog):
                 modal=True,
                 message_type=Gtk.MessageType.WARNING,
                 buttons=Gtk.ButtonsType.OK,
-                text="Could not forget some networks",
+                text=_("Could not forget some networks"),
             )
             err.format_secondary_text(
-                "Failed to remove: " + ", ".join(failed)
+                _("Failed to remove: %s") % ", ".join(failed)
             )
             err.run()
             err.destroy()
@@ -1976,7 +2046,7 @@ class NetworkSettingsWindow(Gtk.Window):
     """
 
     def __init__(self, on_changed=None, on_show_wifi=None):
-        super().__init__(title="Network Connections — Settings")
+        super().__init__(title=_("Network Connections — Settings"))
         self.set_default_size(780, 480)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_border_width(12)
@@ -1991,15 +2061,16 @@ class NetworkSettingsWindow(Gtk.Window):
         #   0: Name (str)
         #   1: Type / Protocol (str)
         #   2: Address / Gateway (str)
-        #   3: Status / Method (str)
+        #   3: Status / Method (str, localized for display)
         #   4: Category ('header' | 'nic' | 'vpn')
         #   5: Identifier (nic name or vpn profile_id)
         #   6: Subtype ('ethernet' | 'wifi' | 'openvpn' | 'wireguard' | 'ipsec')
         #   7: Config Path (str)
         #   8: Needs Auth (bool)
         #   9: Extra (username or ipsec protocol)
+        #  10: Raw state (str, untranslated token for logic comparisons)
         self.tree_store = Gtk.TreeStore(
-            str, str, str, str, str, str, str, str, bool, str
+            str, str, str, str, str, str, str, str, bool, str, str
         )
         self.tree_view = Gtk.TreeView(model=self.tree_store)
         self.tree_view.set_headers_visible(True)
@@ -2009,10 +2080,10 @@ class NetworkSettingsWindow(Gtk.Window):
         )
 
         cols = (
-            ("Connection / Interface", 0, 210),
-            ("Type", 1, 135),
-            ("IP / Gateway", 2, 175),
-            ("Status", 3, 120),
+            (_("Connection / Interface"), 0, 210),
+            (_("Type"), 1, 135),
+            (_("IP / Gateway"), 2, 175),
+            (_("Status"), 3, 120),
         )
         for title, col_idx, min_w in cols:
             renderer = Gtk.CellRendererText()
@@ -2032,58 +2103,67 @@ class NetworkSettingsWindow(Gtk.Window):
         action_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         main_vbox.pack_start(action_bar, False, False, 0)
 
-        self.add_vpn_btn = Gtk.Button(label="+ Add VPN...")
+        self.add_vpn_btn = Gtk.Button(label=_("+ Add VPN..."))
         self.add_vpn_btn.set_tooltip_text(
-            "Create a new VPN connection (OpenVPN, L2TP/IPsec, IKEv2, WireGuard) or import a file"
+            _(
+                "Create a new VPN connection (OpenVPN, L2TP/IPsec, IKEv2, "
+                "WireGuard) or import a file"
+            )
         )
         self.add_vpn_btn.connect("clicked", self.on_add_vpn_clicked)
         action_bar.pack_start(self.add_vpn_btn, False, False, 0)
 
-        self.import_btn = Gtk.Button(label="Import VPN...")
+        self.import_btn = Gtk.Button(label=_("Import VPN..."))
         self.import_btn.set_tooltip_text(
-            "Import an OpenVPN (.ovpn/.conf), WireGuard (.conf), or IPsec (.ipsec/.sswan) file"
+            _(
+                "Import an OpenVPN (.ovpn/.conf), WireGuard (.conf), "
+                "or IPsec (.ipsec/.sswan) file"
+            )
         )
         self.import_btn.connect("clicked", self.on_import_clicked)
         action_bar.pack_start(self.import_btn, False, False, 0)
 
-        self.edit_btn = Gtk.Button(label="Configure / Edit")
+        self.edit_btn = Gtk.Button(label=_("Configure / Edit"))
         self.edit_btn.set_tooltip_text(
-            "Configure IPv4, IPv6, DNS, Static Routes, or VPN settings for the selected item"
+            _(
+                "Configure IPv4, IPv6, DNS, Static Routes, or VPN settings "
+                "for the selected item"
+            )
         )
         self.edit_btn.connect("clicked", self.on_edit_clicked)
         action_bar.pack_start(self.edit_btn, False, False, 0)
 
-        self.toggle_btn = Gtk.Button(label="Connect / Disconnect")
+        self.toggle_btn = Gtk.Button(label=_("Connect / Disconnect"))
         self.toggle_btn.connect("clicked", self.on_toggle_clicked)
         action_bar.pack_start(self.toggle_btn, False, False, 0)
 
-        self.manage_btn = Gtk.Button(label="Ignore Interface")
+        self.manage_btn = Gtk.Button(label=_("Ignore Interface"))
         self.manage_btn.set_tooltip_text(
-            "Exclude or include the selected interface from NetworkMgr management"
+            _("Exclude or include the selected interface from NetworkMgr management")
         )
         self.manage_btn.connect("clicked", self.on_manage_clicked)
         action_bar.pack_start(self.manage_btn, False, False, 0)
 
-        self.wifi_networks_btn = Gtk.Button.new_with_mnemonic("_Wi-Fi Networks...")
+        self.wifi_networks_btn = Gtk.Button.new_with_mnemonic(_("_Wi-Fi Networks..."))
         self.wifi_networks_btn.set_tooltip_text(
-            "Show the Wi-Fi networks in range and connect to one"
+            _("Show the Wi-Fi networks in range and connect to one")
         )
         self.wifi_networks_btn.connect("clicked", self.on_wifi_networks_clicked)
         action_bar.pack_start(self.wifi_networks_btn, False, False, 0)
 
-        self.saved_wifi_btn = Gtk.Button(label="Saved Wi-Fi...")
+        self.saved_wifi_btn = Gtk.Button(label=_("Saved Wi-Fi..."))
         self.saved_wifi_btn.set_tooltip_text(
-            "View and forget saved Wi-Fi networks"
+            _("View and forget saved Wi-Fi networks")
         )
         self.saved_wifi_btn.connect("clicked", self.on_saved_wifi_clicked)
         action_bar.pack_start(self.saved_wifi_btn, False, False, 0)
 
-        self.delete_btn = Gtk.Button(label="– Delete")
-        self.delete_btn.set_tooltip_text("Delete the selected VPN connection")
+        self.delete_btn = Gtk.Button(label=_("– Delete"))
+        self.delete_btn.set_tooltip_text(_("Delete the selected VPN connection"))
         self.delete_btn.connect("clicked", self.on_delete_clicked)
         action_bar.pack_start(self.delete_btn, False, False, 0)
 
-        close_btn = Gtk.Button(label="Close")
+        close_btn = Gtk.Button(label=_("Close"))
         close_btn.connect("clicked", lambda _w: self.destroy())
         action_bar.pack_end(close_btn, False, False, 0)
 
@@ -2113,7 +2193,7 @@ class NetworkSettingsWindow(Gtk.Window):
         if eth_nics:
             eth_root = self.tree_store.append(
                 None,
-                ['Ethernet', '', '', '', 'header', '', '', '', False, ''],
+                [_('Ethernet'), '', '', '', 'header', '', '', '', False, '', ''],
             )
             for nic in eth_nics:
                 try:
@@ -2123,19 +2203,31 @@ class NetworkSettingsWindow(Gtk.Window):
                 method = cfg4.get('Assignment Method', 'DHCP')
                 ip_addr = cfg4.get('Interface IP', '') or '—'
                 gw = cfg4.get('Default Gateway', '')
-                addr_str = f'{ip_addr} (GW {gw})' if gw and ip_addr != '—' else ip_addr
+                addr_str = (
+                    _('%(ip)s (GW %(gw)s)') % {'ip': ip_addr, 'gw': gw}
+                    if gw and ip_addr != '—'
+                    else ip_addr
+                )
                 if is_interface_unmanaged(nic):
-                    status_str = 'Unmanaged'
+                    raw_state = 'Unmanaged'
+                    status_str = _('Unmanaged')
                 else:
                     conn_state = (
                         cards.get(nic, {}).get('state', {}).get('connection', method)
                     )
-                    status_str = f'{conn_state} ({method})' if conn_state != method else method
+                    raw_state = conn_state
+                    disp_state = _translate_status(conn_state)
+                    disp_method = _translate_status(method)
+                    status_str = (
+                        f'{disp_state} ({disp_method})'
+                        if conn_state != method
+                        else disp_method
+                    )
                 self.tree_store.append(
                     eth_root,
                     [
                         nic,
-                        'Ethernet (802.3)',
+                        _('Ethernet (802.3)'),
                         addr_str,
                         status_str,
                         'nic',
@@ -2144,13 +2236,14 @@ class NetworkSettingsWindow(Gtk.Window):
                         '',
                         False,
                         '',
+                        raw_state,
                     ],
                 )
 
         if wifi_nics:
             wifi_root = self.tree_store.append(
                 None,
-                ['Wi-Fi', '', '', '', 'header', '', '', '', False, ''],
+                [_('Wi-Fi'), '', '', '', 'header', '', '', '', False, '', ''],
             )
             for nic in wifi_nics:
                 try:
@@ -2163,15 +2256,23 @@ class NetworkSettingsWindow(Gtk.Window):
                 ssid = st.get('ssid', '')
                 name_str = f'{nic} ({ssid})' if ssid else nic
                 if is_interface_unmanaged(nic):
-                    status_str = 'Unmanaged'
+                    raw_state = 'Unmanaged'
+                    status_str = _('Unmanaged')
                 else:
                     conn_state = st.get('connection', method)
-                    status_str = f'{conn_state} ({method})' if conn_state != method else method
+                    raw_state = conn_state
+                    disp_state = _translate_status(conn_state)
+                    disp_method = _translate_status(method)
+                    status_str = (
+                        f'{disp_state} ({disp_method})'
+                        if conn_state != method
+                        else disp_method
+                    )
                 self.tree_store.append(
                     wifi_root,
                     [
                         name_str,
-                        'Wi-Fi (802.11)',
+                        _('Wi-Fi (802.11)'),
                         ip_addr,
                         status_str,
                         'nic',
@@ -2180,47 +2281,52 @@ class NetworkSettingsWindow(Gtk.Window):
                         '',
                         False,
                         '',
+                        raw_state,
                     ],
                 )
 
         vpn_root = self.tree_store.append(
             None,
-            ['VPN Connections', '', '', '', 'header', '', '', '', False, ''],
+            [_('VPN Connections'), '', '', '', 'header', '', '', '', False, '', ''],
         )
 
         ovpn_info = openvpn_dictionary()
         for pid, meta in ovpn_info.get('configs', {}).items():
+            raw_state = meta.get('state', 'Disconnected')
             self.tree_store.append(
                 vpn_root,
                 [
                     meta.get('info', pid),
                     'OpenVPN',
                     meta.get('gateway', ''),
-                    meta.get('state', 'Disconnected'),
+                    _translate_status(raw_state),
                     'vpn',
                     pid,
                     'openvpn',
                     meta.get('path', ''),
                     bool(meta.get('needs_auth', False)),
                     meta.get('username', ''),
+                    raw_state,
                 ],
             )
 
         wg_info = wg_dictionary(wg_service_state())
         for pid, meta in wg_info.get('configs', {}).items():
+            raw_state = meta.get('state', 'Disconnected')
             self.tree_store.append(
                 vpn_root,
                 [
                     meta.get('info', pid),
                     'WireGuard',
                     meta.get('gateway', ''),
-                    meta.get('state', 'Disconnected'),
+                    _translate_status(raw_state),
                     'vpn',
                     pid,
                     'wireguard',
                     meta.get('path', ''),
                     False,
                     '',
+                    raw_state,
                 ],
             )
 
@@ -2228,19 +2334,21 @@ class NetworkSettingsWindow(Gtk.Window):
         for pid, meta in ipsec_info.get('configs', {}).items():
             proto = meta.get('protocol', 'l2tp-ipsec')
             type_label = 'L2TP / IPsec' if proto == 'l2tp-ipsec' else 'IPsec (IKEv2/v1)'
+            raw_state = meta.get('state', 'Disconnected')
             self.tree_store.append(
                 vpn_root,
                 [
                     meta.get('info', pid),
                     type_label,
                     meta.get('gateway', ''),
-                    meta.get('state', 'Disconnected'),
+                    _translate_status(raw_state),
                     'vpn',
                     pid,
                     'ipsec',
                     meta.get('path', ''),
                     False,
                     proto,
+                    raw_state,
                 ],
             )
 
@@ -2277,7 +2385,7 @@ class NetworkSettingsWindow(Gtk.Window):
             'name': model[it][0],
             'type_label': model[it][1],
             'gateway': model[it][2],
-            'state': model[it][3],
+            'state': model[it][10],
             'category': cat,
             'id': model[it][5],
             'subtype': model[it][6],
@@ -2303,53 +2411,53 @@ class NetworkSettingsWindow(Gtk.Window):
             nic = item['id']
             if item['subtype'] == 'wifi':
                 if is_disabled:
-                    self.toggle_btn.set_label(f"Enable {nic}")
+                    self.toggle_btn.set_label(_("Enable %s") % nic)
                     self.toggle_btn.set_tooltip_text(
-                        f"Enable wireless interface {nic}"
+                        _("Enable wireless interface %s") % nic
                     )
                 else:
-                    self.toggle_btn.set_label(f"Disable {nic}")
+                    self.toggle_btn.set_label(_("Disable %s") % nic)
                     self.toggle_btn.set_tooltip_text(
-                        f"Disable wireless interface {nic}"
+                        _("Disable wireless interface %s") % nic
                     )
                 self.toggle_btn.set_sensitive(True)
             else:
                 if is_disabled:
-                    self.toggle_btn.set_label(f"Enable {nic}")
-                    self.toggle_btn.set_tooltip_text(f"Enable interface {nic}")
+                    self.toggle_btn.set_label(_("Enable %s") % nic)
+                    self.toggle_btn.set_tooltip_text(_("Enable interface %s") % nic)
                     self.toggle_btn.set_sensitive(True)
                 elif is_unplugged:
-                    self.toggle_btn.set_label(f"Disable {nic}")
+                    self.toggle_btn.set_label(_("Disable %s") % nic)
                     self.toggle_btn.set_tooltip_text(
-                        f"Interface {nic} has no cable connected"
+                        _("Interface %s has no cable connected") % nic
                     )
                     self.toggle_btn.set_sensitive(False)
                 else:
-                    self.toggle_btn.set_label(f"Disable {nic}")
-                    self.toggle_btn.set_tooltip_text(f"Disable interface {nic}")
+                    self.toggle_btn.set_label(_("Disable %s") % nic)
+                    self.toggle_btn.set_tooltip_text(_("Disable interface %s") % nic)
                     self.toggle_btn.set_sensitive(True)
         elif is_vpn:
             is_connected = (
                 item['state'].startswith('Connected')
                 or item['state'] == 'Connecting'
             )
-            self.toggle_btn.set_label("Disconnect" if is_connected else "Connect")
+            self.toggle_btn.set_label(_("Disconnect") if is_connected else _("Connect"))
             self.toggle_btn.set_tooltip_text(
-                "Disconnect the selected VPN connection"
+                _("Disconnect the selected VPN connection")
                 if is_connected
-                else "Connect the selected VPN connection"
+                else _("Connect the selected VPN connection")
             )
             self.toggle_btn.set_sensitive(True)
         else:
-            self.toggle_btn.set_label("Connect / Disconnect")
+            self.toggle_btn.set_label(_("Connect / Disconnect"))
             self.toggle_btn.set_tooltip_text(
-                "Enable or disable the selected interface, or connect/disconnect a VPN"
+                _("Enable or disable the selected interface, or connect/disconnect a VPN")
             )
             self.toggle_btn.set_sensitive(False)
         self.manage_btn.set_sensitive(is_nic)
         if is_nic:
             self.manage_btn.set_label(
-                "Manage Interface" if is_unmanaged else "Ignore Interface"
+                _("Manage Interface") if is_unmanaged else _("Ignore Interface")
             )
         self.delete_btn.set_sensitive(is_vpn)
 
@@ -2480,7 +2588,7 @@ class NetworkSettingsWindow(Gtk.Window):
                 modal=True,
                 message_type=Gtk.MessageType.ERROR,
                 buttons=Gtk.ButtonsType.OK,
-                text="Could not open VPN configuration",
+                text=_("Could not open VPN configuration"),
             )
             dialog.format_secondary_text(str(err))
             dialog.run()
@@ -2605,7 +2713,7 @@ class NetworkSettingsWindow(Gtk.Window):
             modal=True,
             message_type=Gtk.MessageType.ERROR,
             buttons=Gtk.ButtonsType.OK,
-            text="Connection Error",
+            text=_("Connection Error"),
         )
         dialog.format_secondary_text(message)
         dialog.run()
