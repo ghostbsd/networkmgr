@@ -244,6 +244,10 @@ msgstr ""
 msgid "Key Password:"
 msgstr "Senha:"
 
+#: NetworkMgr/trayicon.py:1340
+msgid "VPN connected"
+msgstr "VPN conectada"
+
 #~ msgid "Enable Networking"
 #~ msgstr "Ativar Rede"
 

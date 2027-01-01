@@ -263,7 +263,7 @@ msgstr "连接 / 断开"
 msgid "Delete"
 msgstr "删除"
 
-#: NetworkMgr/configuration.py:1669 NetworkMgr/trayicon.py:458
+#: NetworkMgr/configuration.py:1669 NetworkMgr/trayicon.py:566
 msgid "OpenVPN"
 msgstr "OpenVPN"
 
@@ -573,11 +573,11 @@ msgstr "接口 %s 未连接网线"
 msgid "Disable interface %s"
 msgstr "禁用接口 %s"
 
-#: NetworkMgr/configuration.py:2434 NetworkMgr/trayicon.py:284
+#: NetworkMgr/configuration.py:2434 NetworkMgr/trayicon.py:392
 msgid "Disconnect"
 msgstr "断开"
 
-#: NetworkMgr/configuration.py:2434 NetworkMgr/trayicon.py:283
+#: NetworkMgr/configuration.py:2434 NetworkMgr/trayicon.py:391
 msgid "Connect"
 msgstr "连接"
 
@@ -605,132 +605,136 @@ msgstr "无法打开 VPN 配置"
 msgid "Connection Error"
 msgstr "连接错误"
 
-#: NetworkMgr/trayicon.py:285
+#: NetworkMgr/trayicon.py:393
 msgid "Configure"
 msgstr "配置"
 
-#: NetworkMgr/trayicon.py:331
+#: NetworkMgr/trayicon.py:439
 #, python-format
 msgid "Disconnect %s"
 msgstr "断开 %s"
 
-#: NetworkMgr/trayicon.py:331
+#: NetworkMgr/trayicon.py:439
 #, python-format
 msgid "Connect %s"
 msgstr "连接 %s"
 
-#: NetworkMgr/trayicon.py:346 NetworkMgr/trayicon.py:605
+#: NetworkMgr/trayicon.py:454 NetworkMgr/trayicon.py:713
 #, python-format
 msgid "Configure %s"
 msgstr "配置 %s"
 
-#: NetworkMgr/trayicon.py:428
+#: NetworkMgr/trayicon.py:536
 msgid "WireGuard VPN"
 msgstr "WireGuard VPN"
 
-#: NetworkMgr/trayicon.py:499
+#: NetworkMgr/trayicon.py:607
 msgid "IPsec / L2TP VPN"
 msgstr "IPsec / L2TP VPN"
 
-#: NetworkMgr/trayicon.py:535
+#: NetworkMgr/trayicon.py:643
 msgid "Ethernet Network"
 msgstr "以太网"
 
-#: NetworkMgr/trayicon.py:545
+#: NetworkMgr/trayicon.py:653
 #, python-format
 msgid "Wired %s (%s)"
 msgstr "有线 %s (%s)"
 
-#: NetworkMgr/trayicon.py:567
+#: NetworkMgr/trayicon.py:675
 #, python-format
 msgid "Wired %s Unplug"
 msgstr "有线 %s 未插线"
 
-#: NetworkMgr/trayicon.py:575
+#: NetworkMgr/trayicon.py:683
 #, python-format
 msgid "WiFi %s Disabled"
 msgstr "WiFi %s 已禁用"
 
-#: NetworkMgr/trayicon.py:578
+#: NetworkMgr/trayicon.py:686
 #, python-format
 msgid "Enable Wifi %s"
 msgstr "启用 WiFi %s"
 
-#: NetworkMgr/trayicon.py:583
+#: NetworkMgr/trayicon.py:691
 #, python-format
 msgid "WiFi %s Disconnected"
 msgstr "WiFi %s 已断开"
 
-#: NetworkMgr/trayicon.py:587 NetworkMgr/trayicon.py:609
+#: NetworkMgr/trayicon.py:695 NetworkMgr/trayicon.py:717
 #, python-format
 msgid "Disable Wifi %s"
 msgstr "禁用 WiFi %s"
 
-#: NetworkMgr/trayicon.py:593
+#: NetworkMgr/trayicon.py:701
 #, python-format
 msgid "WiFi %s Connected"
 msgstr "WiFi %s 已连接"
 
-#: NetworkMgr/trayicon.py:604
+#: NetworkMgr/trayicon.py:712
 #, python-format
 msgid "Disconnect from %s"
 msgstr "断开与 %s 的连接"
 
-#: NetworkMgr/trayicon.py:615
+#: NetworkMgr/trayicon.py:723
 msgid "Settings"
 msgstr "设置"
 
-#: NetworkMgr/trayicon.py:619
+#: NetworkMgr/trayicon.py:727
 msgid "Import VPN Configuration..."
 msgstr "导入 VPN 配置..."
 
-#: NetworkMgr/trayicon.py:623
+#: NetworkMgr/trayicon.py:731
 msgid "Restart Networking"
 msgstr "重启网络"
 
-#: NetworkMgr/trayicon.py:626
+#: NetworkMgr/trayicon.py:734
 msgid "Close Network Manager"
 msgstr "退出网络管理器"
 
-#: NetworkMgr/trayicon.py:648
+#: NetworkMgr/trayicon.py:756
 #, python-format
 msgid "%s (WPA3 only)"
 msgstr "%s（仅 WPA3）"
 
-#: NetworkMgr/trayicon.py:686
+#: NetworkMgr/trayicon.py:794
 msgid "Available Connections"
 msgstr "可用连接"
 
-#: NetworkMgr/trayicon.py:705
+#: NetworkMgr/trayicon.py:813
 msgid "Scanning..."
 msgstr "正在扫描..."
 
-#: NetworkMgr/trayicon.py:721
+#: NetworkMgr/trayicon.py:829
 msgid "No wireless networks found"
 msgstr "未找到无线网络"
 
-#: NetworkMgr/trayicon.py:969 NetworkMgr/trayicon.py:1045
-#: NetworkMgr/trayicon.py:1113 NetworkMgr/trayicon.py:1681
+#: NetworkMgr/trayicon.py:1077 NetworkMgr/trayicon.py:1153
+#: NetworkMgr/trayicon.py:1221 NetworkMgr/trayicon.py:1863
 #, python-format
 msgid "Could not connect to %s"
 msgstr "无法连接到 %s"
 
-#: NetworkMgr/trayicon.py:1396 NetworkMgr/trayicon.py:1935
+#: NetworkMgr/trayicon.py:1340
+msgid "VPN connected"
+msgstr "VPN 已连接"
+
+#: NetworkMgr/trayicon.py:1578 NetworkMgr/trayicon.py:2117
 #, python-format
 msgid "%s Enterprise Authentication Failed"
 msgstr "%s 企业级身份验证失败"
 
-#: NetworkMgr/trayicon.py:1400 NetworkMgr/trayicon.py:1728
+#: NetworkMgr/trayicon.py:1582 NetworkMgr/trayicon.py:1910
 #, python-format
 msgid "Could not connect to %s. Try again."
 msgstr "无法连接到 %s，请重试。"
 
-#: NetworkMgr/trayicon.py:1444 NetworkMgr/trayicon.py:1849
+#: NetworkMgr/trayicon.py:1626 NetworkMgr/trayicon.py:2031
 #, python-format
 msgid "Connecting to %s..."
 msgstr "正在连接到 %s..."
 
-#: NetworkMgr/trayicon.py:1669
+#: NetworkMgr/trayicon.py:1851
 #, python-format
 msgid ""
 "%(card)s did not associate with %(ssid)s before timing out.\n"
@@ -741,7 +745,7 @@ msgstr ""
 "\n"
 "最常见的原因是信号较弱。"
 
-#: NetworkMgr/trayicon.py:1674
+#: NetworkMgr/trayicon.py:1856
 #, python-format
 msgid ""
 "NetworkMgr needs root privileges to connect on %s.\n"
@@ -752,107 +756,107 @@ msgstr ""
 "\n"
 "请使用以下命令运行：sudo networkmgr"
 
-#: NetworkMgr/trayicon.py:1678
+#: NetworkMgr/trayicon.py:1860
 #, python-format
 msgid "wpa_supplicant did not accept the request on %s."
 msgstr "wpa_supplicant 未接受 %s 上的请求。"
 
-#: NetworkMgr/trayicon.py:1714
+#: NetworkMgr/trayicon.py:1896
 msgid "Wi-Fi Network Authentication Required"
 msgstr "需要无线网络身份验证"
 
-#: NetworkMgr/trayicon.py:1730
+#: NetworkMgr/trayicon.py:1912
 #, python-format
 msgid "Authentication required by %s Wi-Fi Network"
 msgstr "%s 无线网络需要身份验证"
 
-#: NetworkMgr/trayicon.py:1732 NetworkMgr/trayicon.py:2006
+#: NetworkMgr/trayicon.py:1914 NetworkMgr/trayicon.py:2188
 #: NetworkMgr/vpn_dialog.py:628 NetworkMgr/vpn_dialog.py:1375
 #: NetworkMgr/vpn_dialog.py:1871
 msgid "Password:"
 msgstr "密码："
 
-#: NetworkMgr/trayicon.py:1739 NetworkMgr/vpn_dialog.py:1877
+#: NetworkMgr/trayicon.py:1921 NetworkMgr/vpn_dialog.py:1877
 msgid "Show password"
 msgstr "显示密码"
 
-#: NetworkMgr/trayicon.py:1925
+#: NetworkMgr/trayicon.py:2107
 msgid "Enterprise Wi-Fi Authentication"
 msgstr "企业级无线网络身份验证"
 
-#: NetworkMgr/trayicon.py:1937
+#: NetworkMgr/trayicon.py:2119
 #, python-format
 msgid "Enterprise Authentication for %s"
 msgstr "%s 的企业级身份验证"
 
-#: NetworkMgr/trayicon.py:1941
+#: NetworkMgr/trayicon.py:2123
 #, python-format
 msgid "Security: %s"
 msgstr "安全类型：%s"
 
-#: NetworkMgr/trayicon.py:1953
+#: NetworkMgr/trayicon.py:2135
 msgid "EAP Method:"
 msgstr "EAP 方法："
 
-#: NetworkMgr/trayicon.py:1966
+#: NetworkMgr/trayicon.py:2148
 msgid "Inner Auth:"
 msgstr "内层身份验证："
 
-#: NetworkMgr/trayicon.py:1979 NetworkMgr/vpn_dialog.py:618
+#: NetworkMgr/trayicon.py:2161 NetworkMgr/vpn_dialog.py:618
 #: NetworkMgr/vpn_dialog.py:1365 NetworkMgr/vpn_dialog.py:1865
 msgid "Username:"
 msgstr "用户名："
 
-#: NetworkMgr/trayicon.py:1992
+#: NetworkMgr/trayicon.py:2174
 msgid "Anonymous ID:"
 msgstr "匿名身份："
 
-#: NetworkMgr/trayicon.py:1996
+#: NetworkMgr/trayicon.py:2178
 msgid "Optional - for privacy"
 msgstr "可选 - 用于保护隐私"
 
-#: NetworkMgr/trayicon.py:2018 NetworkMgr/vpn_dialog.py:606
+#: NetworkMgr/trayicon.py:2200 NetworkMgr/vpn_dialog.py:606
 #: NetworkMgr/vpn_dialog.py:636 NetworkMgr/vpn_dialog.py:1230
 #: NetworkMgr/vpn_dialog.py:1265 NetworkMgr/vpn_dialog.py:1354
 #: NetworkMgr/vpn_dialog.py:1382 NetworkMgr/vpn_dialog.py:1443
 msgid "Show"
 msgstr "显示"
 
-#: NetworkMgr/trayicon.py:2027 NetworkMgr/vpn_dialog.py:579
+#: NetworkMgr/trayicon.py:2209 NetworkMgr/vpn_dialog.py:579
 #: NetworkMgr/vpn_dialog.py:1403
 msgid "CA Certificate:"
 msgstr "CA 证书："
 
-#: NetworkMgr/trayicon.py:2032
+#: NetworkMgr/trayicon.py:2214
 msgid "Select CA Certificate"
 msgstr "选择 CA 证书"
 
-#: NetworkMgr/trayicon.py:2040
+#: NetworkMgr/trayicon.py:2222
 msgid "Certificates (*.pem, *.crt, *.cer)"
 msgstr "证书文件 (*.pem, *.crt, *.cer)"
 
-#: NetworkMgr/trayicon.py:2052
+#: NetworkMgr/trayicon.py:2234
 msgid "Client Cert:"
 msgstr "客户端证书："
 
-#: NetworkMgr/trayicon.py:2056
+#: NetworkMgr/trayicon.py:2238
 msgid "Select Client Certificate"
 msgstr "选择客户端证书"
 
-#: NetworkMgr/trayicon.py:2067 NetworkMgr/vpn_dialog.py:593
+#: NetworkMgr/trayicon.py:2249 NetworkMgr/vpn_dialog.py:593
 #: NetworkMgr/vpn_dialog.py:1224
 msgid "Private Key:"
 msgstr "私钥："
 
-#: NetworkMgr/trayicon.py:2071
+#: NetworkMgr/trayicon.py:2253
 msgid "Select Private Key"
 msgstr "选择私钥"
 
-#: NetworkMgr/trayicon.py:2075
+#: NetworkMgr/trayicon.py:2257
 msgid "Key files (*.pem, *.key, *.p12)"
 msgstr "密钥文件 (*.pem, *.key, *.p12)"
 
-#: NetworkMgr/trayicon.py:2087 NetworkMgr/vpn_dialog.py:599
+#: NetworkMgr/trayicon.py:2269 NetworkMgr/vpn_dialog.py:599
 msgid "Key Password:"
 msgstr "密钥密码："
 

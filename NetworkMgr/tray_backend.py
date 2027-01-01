@@ -196,9 +196,12 @@ class GtkStatusIconBackend:
         )
 
     def set_icon(self, icon_name, description=''):
-        """Update the tray icon by theme icon name."""
+        """Update the tray icon by theme icon name or absolute PNG path."""
         del description
-        self.status_icon.set_from_icon_name(icon_name)
+        if os.path.isabs(icon_name):
+            self.status_icon.set_from_file(icon_name)
+        else:
+            self.status_icon.set_from_icon_name(icon_name)
 
     def set_tooltip(self, text):
         """Update the tray icon tooltip text."""
@@ -272,7 +275,10 @@ class AppIndicatorBackend:
             menu.popup(None, None, None, None, 0, event_time)
 
     def set_icon(self, icon_name, description=''):
-        """Update the indicator icon by theme icon name."""
+        """Update the indicator icon by theme icon name or absolute path.
+
+        libappindicator accepts an absolute file path in place of a name.
+        """
         self._icon_name = icon_name
         desc = description or self._tooltip or icon_name
         if hasattr(self.indicator, 'set_icon_full'):

@@ -17,7 +17,7 @@ import shutil
 import socket
 import tempfile
 from subprocess import DEVNULL, PIPE, Popen, TimeoutExpired, run
-from time import sleep
+from time import monotonic, sleep
 
 from NetworkMgr.logger import log_debug, log_info, log_warning, log_error
 
@@ -29,6 +29,9 @@ SWANCTL_DIR = '/usr/local/etc/swanctl'
 SWANCTL_CONF_DIR = '/usr/local/etc/swanctl/conf.d'
 SWANCTL_MAIN_CONF = '/usr/local/etc/swanctl/swanctl.conf'
 RUN_DIR = '/var/run/networkmgr-ipsec'
+# Bound for the quick status probes (ps, swanctl/ipsec status) so a hung
+# command or daemon cannot stall the tray refresh or the menu.
+_PROBE_TIMEOUT = 5
 
 IPSEC_PROTOCOLS = (
     ('l2tp-ipsec', 'L2TP / IPsec (Windows Server / Corporate L2TP)'),
@@ -82,8 +85,37 @@ def _write_secure_ipsec_file(path, content, mode=0o600):
         pass
 
 
-def _pid_is_mpd5(pid):
-    """Return True if `pid` is alive and is an `mpd5` process."""
+def _probe_timeout(deadline=None):
+    """Seconds a status probe may run.
+
+    Args:
+        deadline (float or None): a time.monotonic() value the caller must
+            be done by (the tray's VPN check has a total budget). None
+            means only the per-probe bound applies.
+
+    Returns:
+        float: _PROBE_TIMEOUT, cut to the time left before ``deadline``.
+            A deadline already past gives a tiny timeout, so the probe
+            times out at once and is reported like any other timeout.
+    """
+    if deadline is None:
+        return _PROBE_TIMEOUT
+    return max(0.01, min(_PROBE_TIMEOUT, deadline - monotonic()))
+
+
+def _pid_is_mpd5(pid, strict=False, deadline=None):
+    """Return True if `pid` is alive and is an `mpd5` process.
+
+    Args:
+        pid (int): the process ID from the profile's pid file.
+        strict (bool): when `ps` times out or cannot run, return None
+            (unknown) instead of True, since the PID may have been reused
+            by another program. Pass it before acting on the answer.
+        deadline (float or None): see _probe_timeout().
+
+    Returns:
+        bool or None: None only with strict, when it cannot be told.
+    """
     if pid <= 0:
         return False
     try:
@@ -92,63 +124,75 @@ def _pid_is_mpd5(pid):
         return False
     try:
         res = run(
-            ['ps', '-p', str(pid), '-o', 'comm='],
+            ['/bin/ps', '-p', str(pid), '-o', 'comm='],
             stdout=PIPE,
             stderr=DEVNULL,
             universal_newlines=True,
             check=False,
+            timeout=_probe_timeout(deadline),
         )
-        comm = (res.stdout or '').strip().lower()
-        if comm:
-            return 'mpd' in comm
-    except OSError:
-        pass
-    return True
+    except (OSError, TimeoutExpired):
+        return None if strict else True
+    comm = (res.stdout or '').strip().lower()
+    if comm:
+        return 'mpd' in comm
+    if res.returncode != 0:
+        # ps found no such process: it exited after the kill(0) check.
+        return False
+    return None if strict else True
+
+
+# Fixed install locations only. These binaries run as root, so they are
+# never resolved through PATH, where another program could shadow them.
+_STRONGSWAN_BINARIES = (
+    '/usr/local/sbin/ipsec',
+    '/usr/local/bin/ipsec',
+    '/usr/sbin/ipsec',
+    '/usr/bin/ipsec',
+    '/usr/local/sbin/strongswan',
+    '/usr/local/bin/strongswan',
+    '/usr/sbin/strongswan',
+    '/usr/bin/strongswan',
+    '/usr/local/sbin/swanctl',
+    '/usr/local/bin/swanctl',
+    '/usr/sbin/swanctl',
+    '/usr/bin/swanctl',
+)
+_MPD5_BINARIES = (
+    '/usr/local/sbin/mpd5',
+    '/usr/local/bin/mpd5',
+    '/usr/sbin/mpd5',
+    '/usr/bin/mpd5',
+    '/usr/local/sbin/mpd',
+    '/usr/local/bin/mpd',
+    '/usr/sbin/mpd',
+    '/usr/bin/mpd',
+)
 
 
 def _strongswan_binary():
-    """Locate the StrongSwan `ipsec`, `strongswan`, or `swanctl` binary on FreeBSD/GhostBSD."""
-    for candidate in (
-        '/usr/local/sbin/ipsec',
-        '/usr/local/bin/ipsec',
-        '/usr/sbin/ipsec',
-        '/usr/bin/ipsec',
-        '/usr/local/sbin/strongswan',
-        '/usr/local/bin/strongswan',
-        '/usr/sbin/strongswan',
-        '/usr/bin/strongswan',
-        '/usr/local/sbin/swanctl',
-        '/usr/local/bin/swanctl',
-        '/usr/sbin/swanctl',
-        '/usr/bin/swanctl',
-    ):
+    """Locate the StrongSwan `ipsec`, `strongswan`, or `swanctl` binary on FreeBSD/GhostBSD.
+
+    Returns:
+        str or None: one of _STRONGSWAN_BINARIES, or None if none is
+            installed. Never a PATH lookup.
+    """
+    for candidate in _STRONGSWAN_BINARIES:
         if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
-    for name in ('ipsec', 'strongswan', 'swanctl'):
-        found = shutil.which(name)
-        if found:
-            return found
     return None
 
 
 def _mpd5_binary():
-    """Locate the FreeBSD `mpd5` Netgraph PPP/L2TP daemon binary."""
-    for candidate in (
-        '/usr/local/sbin/mpd5',
-        '/usr/local/bin/mpd5',
-        '/usr/sbin/mpd5',
-        '/usr/bin/mpd5',
-        '/usr/local/sbin/mpd',
-        '/usr/local/bin/mpd',
-        '/usr/sbin/mpd',
-        '/usr/bin/mpd',
-    ):
+    """Locate the FreeBSD `mpd5` Netgraph PPP/L2TP daemon binary.
+
+    Returns:
+        str or None: one of _MPD5_BINARIES, or None if none is installed.
+            Never a PATH lookup.
+    """
+    for candidate in _MPD5_BINARIES:
         if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
-    for name in ('mpd5', 'mpd'):
-        found = shutil.which(name)
-        if found:
-            return found
     return None
 
 
@@ -598,8 +642,21 @@ def ipsec_configs(target_dir=IPSEC_DIR):
     return sorted(glob.glob(f'{target_dir}/*.conf'))
 
 
-def ipsec_is_connected(profile_id):
-    """Return True if the given IPsec / L2TP profile is currently active."""
+class IPsecStatusUnknown(Exception):
+    """A status probe timed out or could not run: the state is unknown."""
+
+
+def ipsec_is_connected(profile_id, strict=False, deadline=None):
+    """Return True if the given IPsec / L2TP profile is currently active.
+
+    Args:
+        strict (bool): raise IPsecStatusUnknown when the strongSwan
+            status command times out or cannot run, instead of answering
+            False. The menu keeps the lenient answer; the tray's VPN
+            padlock needs to tell "down" from "unknown".
+        deadline (float or None): see _probe_timeout(); bounds the ps and
+            status commands.
+    """
     profile_id = sanitize_ipsec_id(profile_id)
     state_file = os.path.join(RUN_DIR, f'{profile_id}.state')
     if not os.path.isfile(state_file):
@@ -609,7 +666,11 @@ def ipsec_is_connected(profile_id):
         try:
             with open(pid_file, 'r', encoding='utf-8') as fh:
                 pid = int(fh.read().strip())
-            alive = _pid_is_mpd5(pid)
+            alive = _pid_is_mpd5(pid, strict=True, deadline=deadline)
+            if alive is None:
+                if strict:
+                    raise IPsecStatusUnknown(f'cannot tell whether PID {pid} is mpd5')
+                alive = True  # the menu's lenient answer, as before
             if not alive:
                 if os.path.isfile(state_file):
                     try:
@@ -625,28 +686,36 @@ def ipsec_is_connected(profile_id):
         except (ValueError, OSError):
             return False
     ipsec_bin = _strongswan_binary()
-    if ipsec_bin:
+    # Audited: the program is one of the fixed _STRONGSWAN_BINARIES paths and
+    # the only other variable part is profile_id, already passed through
+    # sanitize_ipsec_id() above; no shell is involved.
+    if ipsec_bin in _STRONGSWAN_BINARIES:
         try:
             if os.path.basename(ipsec_bin) == 'swanctl':
+                # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
                 res = run(
                     [ipsec_bin, '--list-sas', '--ike', f'nm-{profile_id}'],
                     stdout=PIPE,
                     stderr=PIPE,
                     universal_newlines=True,
                     check=False,
+                    timeout=_probe_timeout(deadline),
                 )
             else:
+                # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
                 res = run(
                     [ipsec_bin, 'status', f'nm-{profile_id}'],
                     stdout=PIPE,
                     stderr=PIPE,
                     universal_newlines=True,
                     check=False,
+                    timeout=_probe_timeout(deadline),
                 )
             if 'ESTABLISHED' in (res.stdout or '') or 'INSTALLED' in (res.stdout or ''):
                 return True
-        except OSError:
-            pass
+        except (OSError, TimeoutExpired) as err:
+            if strict:
+                raise IPsecStatusUnknown(f'{ipsec_bin} status failed: {err}') from err
     return False
 
 
@@ -1734,7 +1803,9 @@ def disable_ipsec(profile_id):
         try:
             with open(pid_file, 'r', encoding='utf-8') as fh:
                 pid_str = fh.read().strip()
-            if pid_str.isdigit() and _pid_is_mpd5(int(pid_str)):
+            # Only a PID confirmed to be mpd5 is signalled: an unchecked
+            # one may now belong to another program.
+            if pid_str.isdigit() and _pid_is_mpd5(int(pid_str), strict=True) is True:
                 log_debug(f'[IPsec] Terminating mpd5 process (PID={pid_str})...')
                 run(['kill', '-TERM', pid_str], stdout=PIPE, stderr=PIPE, check=False)
         except OSError:
