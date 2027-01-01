@@ -11,6 +11,7 @@ call it makes goes through NetworkMgr.net_api or NetworkMgr.wg_api.
 import errno
 import gettext
 import os
+import tempfile
 import socket
 import struct
 import threading
@@ -19,7 +20,7 @@ import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('GdkPixbuf', '2.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, GObject, GLib, Pango
-from time import sleep
+from time import monotonic, sleep
 from NetworkMgr.net_api import (
     begin_wifi_connection,
     card_lock,
@@ -53,6 +54,7 @@ from NetworkMgr.net_api import (
 )
 from NetworkMgr.configuration import open_configuration, open_network_settings
 from NetworkMgr.instance import serve_requests
+from NetworkMgr.session import session_name
 from NetworkMgr.wifi_window import WifiNetworksWindow, raise_window
 
 from NetworkMgr.wg_api import (
@@ -100,6 +102,7 @@ from NetworkMgr.tray_backend import (
     build_dbusmenu_connection_row,
     create_tray_backend,
 )
+from NetworkMgr.vpn_state import vpn_connected, vpn_endpoints
 
 gettext.bindtextdomain('NetworkMgr', '/usr/local/share/locale')
 gettext.textdomain('NetworkMgr')
@@ -171,6 +174,96 @@ def _ensure_menu_row_css():
         )
     except Exception:
         pass
+
+
+# Padlock drawn over the tray icon while a VPN is up. Amber with a dark
+# outline so it stays visible on both light and dark panels.
+_VPN_LOCK_SVG = b"""<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <path d="M9.5 15 V10.5 a6.5 6.5 0 0 1 13 0 V15" fill="none" stroke="#2e2e2e" stroke-width="5.2" stroke-linecap="round"/>
+  <path d="M9.5 15 V10.5 a6.5 6.5 0 0 1 13 0 V15" fill="none" stroke="#d8d8d8" stroke-width="2.4" stroke-linecap="round"/>
+  <rect x="4.5" y="13.5" width="23" height="17" rx="3" fill="#f5c211" stroke="#2e2e2e" stroke-width="2"/>
+  <circle cx="16" cy="20.5" r="2.4" fill="#2e2e2e"/>
+  <rect x="14.9" y="21.5" width="2.2" height="5" rx="1" fill="#2e2e2e"/>
+</svg>"""
+
+# Pixel size the padlocked tray icons are rendered at; the panel scales.
+_VPN_ICON_SIZE = 64
+# Fallback when the padlock cannot be drawn: the theme's VPN (key) icon.
+_VPN_FALLBACK_ICON = 'network-vpn'
+# A failed padlock render (theme not loaded yet, /var/run briefly not
+# writable...) is retried after this long instead of keeping the key icon.
+_VPN_RENDER_RETRY_SECONDS = 30
+
+
+def _vpn_icon_dir():
+    """Directory for this session's padlocked icons, readable by the panel.
+
+    One directory per user and display (the same tag as the instance lock),
+    so root-run trays of different sessions, possibly with different icon
+    themes, never overwrite each other's icons.
+    """
+    if os.geteuid() == 0 and os.access('/var/run', os.W_OK):
+        base = '/var/run/networkmgr-icons'
+    else:
+        base = os.path.join(
+            os.environ.get('XDG_RUNTIME_DIR') or tempfile.gettempdir(),
+            f'networkmgr-icons-{os.getuid()}',
+        )
+    return os.path.join(base, session_name())
+
+
+def _icon_theme_tag():
+    """File-name-safe name of the current icon theme."""
+    settings = Gtk.Settings.get_default()
+    theme = settings.props.gtk_icon_theme_name if settings is not None else ''
+    return ''.join(c if c.isalnum() or c in '-_.' else '_' for c in (theme or 'default'))
+
+
+def _render_vpn_icon(base_name, path):
+    """Draw the padlock over ``base_name`` and save it as a PNG at ``path``.
+
+    Returns:
+        bool: True when the file was written.
+    """
+    theme = Gtk.IconTheme.get_default()
+    if theme is None:
+        return False
+    try:
+        base = theme.load_icon(
+            base_name, _VPN_ICON_SIZE, Gtk.IconLookupFlags.FORCE_SIZE
+        )
+        if base is None:
+            return False
+        base = base.copy()
+        if not base.get_has_alpha():
+            base = base.add_alpha(False, 0, 0, 0)
+        lock_size = int(_VPN_ICON_SIZE * 0.6)
+        loader = GdkPixbuf.PixbufLoader.new_with_type('svg')
+        loader.set_size(lock_size, lock_size)
+        loader.write(_VPN_LOCK_SVG)
+        loader.close()
+        lock = loader.get_pixbuf()
+        offset = _VPN_ICON_SIZE - lock_size
+        lock.composite(
+            base, offset, offset, lock_size, lock_size,
+            offset, offset, 1.0, 1.0, GdkPixbuf.InterpType.BILINEAR, 255
+        )
+        directory = os.path.dirname(path)
+        os.makedirs(directory, mode=0o755, exist_ok=True)
+        os.chmod(directory, 0o755)
+        fd, tmp_path = tempfile.mkstemp(suffix='.png', dir=directory)
+        os.close(fd)
+        try:
+            base.savev(tmp_path, 'png', [], [])
+            os.chmod(tmp_path, 0o644)
+            os.replace(tmp_path, path)
+        except Exception:
+            os.unlink(tmp_path)
+            raise
+        return True
+    except Exception as err:  # pylint: disable=broad-except
+        log_warning(f'[Tray] Could not draw the VPN padlock over {base_name}: {err}')
+        return False
 
 
 # Routing socket messages that can change what the tray icon shows
@@ -245,6 +338,17 @@ class TrayIcon:
         self._refresh_lock = threading.Lock()
         self._refresh_started = 0
         self._refresh_applied = 0
+        # (icon theme, base icon name) -> (padlocked PNG path, None), or
+        # (fallback icon name, monotonic time to retry the render).
+        self._vpn_icons = {}
+        # Redraw at once when the icon theme changes, so the padlock is
+        # drawn over the new theme's icon without waiting for a refresh.
+        settings = Gtk.Settings.get_default()
+        if settings is not None:
+            settings.connect(
+                'notify::gtk-icon-theme-name',
+                lambda *_args: GLib.idle_add(self.update_tray),
+            )
         self.tray_backend = create_tray_backend(
             self.build_menu, preferred=tray_backend
         )
@@ -1261,12 +1365,13 @@ class TrayIcon:
 
         Called from several threads (the 30 s loop, the routing-socket
         watcher, connection workers, and GTK callbacks after user actions),
-        so refreshes can overlap. Each one takes a sequence number here,
-        before anything is read, and its snapshot is dropped if a refresh
-        that started later has already been applied: an older read
-        finishing last must not replace newer state.
+        so refreshes can overlap, and the VPN probes make each one take
+        longer. Each refresh takes a sequence number here, before anything
+        is read, and its snapshot is dropped if a refresh that started later
+        has already been applied: an older read finishing last must not
+        replace newer state.
 
-        The reads (ifconfig, netstat...) can take a moment. On a background
+        The reads (ifconfig, netstat, the VPN probes) can take a moment. On a background
         thread they run in the caller; on the GTK thread they are handed to
         a short-lived worker so the event loop never waits on them. Nothing
         reads traystate right after calling this; the result reaches the
@@ -1289,7 +1394,17 @@ class TrayIcon:
         tray_state() builds the whole dict before it is assigned, so readers
         see the old one or the new one, never a half-built one.
         """
-        state = tray_state()
+        vpn = vpn_connected()
+        if vpn is None:
+            # A probe timed out: keep the last known VPN state rather than
+            # flicker the padlock off for one refresh.
+            vpn = bool(self.traystate.get('vpn'))
+        # With a VPN up, the icon follows the interface its server is
+        # reached through (see net_api.physical_default_card).
+        state = tray_state(vpn_endpoints() if vpn else ())
+        state['vpn'] = vpn
+        if state['vpn']:
+            state['tooltip'] = f"{state.get('tooltip', '')}\n{_('VPN connected')}".strip()
         with self._refresh_lock:
             if seq < self._refresh_applied:
                 log_debug(f'[Tray] Dropping refresh #{seq}: #{self._refresh_applied} is newer')
@@ -1474,7 +1589,38 @@ class TrayIcon:
                 icon_name = self.signal_icon_name(wifi_state, '')
             else:
                 icon_name = 'nm-no-connection'
+        if self.traystate.get('vpn') and icon_name != 'nm-no-connection':
+            icon_name = self._vpn_icon(icon_name)
         self.tray_backend.set_icon(icon_name, self.traystate.get('tooltip', ''))
+
+    def _vpn_icon(self, base_name):
+        """Return the padlocked version of ``base_name`` for a VPN.
+
+        Returns:
+            str: the path of a PNG with the padlock drawn over the current
+                icon, or the theme's VPN key icon if it cannot be drawn.
+        """
+        # Keyed and named by theme too: after a theme change the padlock is
+        # drawn over the new theme's icon, under a new file name, so the
+        # panel cannot keep showing a cached copy of the old one.
+        theme = _icon_theme_tag()
+        key = (theme, base_name)
+        cached = self._vpn_icons.get(key)
+        if cached is not None:
+            result, retry_at = cached
+            if retry_at is None and os.path.isfile(result):
+                return result
+            if retry_at is not None and monotonic() < retry_at:
+                return result
+        path = os.path.join(_vpn_icon_dir(), f'{theme}-{base_name}-vpn.png')
+        if _render_vpn_icon(base_name, path):
+            self._vpn_icons[key] = (path, None)
+            return path
+        # Fall back to the key icon for now, and try drawing again later.
+        self._vpn_icons[key] = (
+            _VPN_FALLBACK_ICON, monotonic() + _VPN_RENDER_RETRY_SECONDS
+        )
+        return _VPN_FALLBACK_ICON
 
     def run(self):
         """Start the background refresh thread and hand control to GTK.
