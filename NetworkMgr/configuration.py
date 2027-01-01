@@ -15,7 +15,7 @@ from platform import system
 import re
 import sys
 import threading
-from subprocess import DEVNULL, PIPE, run
+from subprocess import DEVNULL, PIPE, Popen, run
 
 import gi
 gi.require_version('Gdk', '3.0')
@@ -25,6 +25,7 @@ gi.require_version('Gtk', '3.0')
 # imports below cannot be hoisted above it.
 # pylint: disable=wrong-import-position
 from gi.repository import Gdk, Gtk, GLib, Pango
+from NetworkMgr.instance import ask_running_instance_to_show_networks
 from NetworkMgr.net_api import (
     cancel_wifi_connection,
     card_lock,
@@ -2044,12 +2045,13 @@ class NetworkSettingsWindow(Gtk.Window):
     (OpenVPN, WireGuard, L2TP/IPsec, IKEv2/IKEv1).
     """
 
-    def __init__(self, on_changed=None):
+    def __init__(self, on_changed=None, on_show_wifi=None):
         super().__init__(title=_("Network Connections — Settings"))
         self.set_default_size(780, 480)
         self.set_position(Gtk.WindowPosition.CENTER)
         self.set_border_width(12)
         self.on_changed = on_changed
+        self.on_show_wifi = on_show_wifi
         self._wifi_nics = []
 
         main_vbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -2142,6 +2144,13 @@ class NetworkSettingsWindow(Gtk.Window):
         self.manage_btn.connect("clicked", self.on_manage_clicked)
         action_bar.pack_start(self.manage_btn, False, False, 0)
 
+        self.wifi_networks_btn = Gtk.Button.new_with_mnemonic(_("_Wi-Fi Networks..."))
+        self.wifi_networks_btn.set_tooltip_text(
+            _("Show the Wi-Fi networks in range and connect to one")
+        )
+        self.wifi_networks_btn.connect("clicked", self.on_wifi_networks_clicked)
+        action_bar.pack_start(self.wifi_networks_btn, False, False, 0)
+
         self.saved_wifi_btn = Gtk.Button(label=_("Saved Wi-Fi..."))
         self.saved_wifi_btn.set_tooltip_text(
             _("View and forget saved Wi-Fi networks")
@@ -2179,6 +2188,7 @@ class NetworkSettingsWindow(Gtk.Window):
         wifi_nics = [n for n in all_nics if 'wlan' in n]
         self._wifi_nics = list(wifi_nics)
         self.saved_wifi_btn.set_sensitive(bool(self._wifi_nics))
+        self.wifi_networks_btn.set_sensitive(bool(self._wifi_nics))
 
         if eth_nics:
             eth_root = self.tree_store.append(
@@ -2460,6 +2470,30 @@ class NetworkSettingsWindow(Gtk.Window):
         if set_interface_managed(item['id'], managed):
             self._notify_changed()
 
+    def on_wifi_networks_clicked(self, _widget):
+        """Open the tray's Wi-Fi Networks window.
+
+        Inside the tray process the window opens directly. From the
+        standalone networkmgr_configuration process the running tray is
+        asked over the instance socket, or started with --show-networks if it
+        is not running.
+        """
+        if self.on_show_wifi is not None:
+            self.on_show_wifi(None, self)
+            return
+        if ask_running_instance_to_show_networks():
+            return
+        # A fixed absolute path, never a PATH lookup: this runs as root, and
+        # resolving "networkmgr" through PATH could start another program.
+        try:
+            Popen(
+                ['/usr/local/bin/networkmgr', '--show-networks'],
+                stdin=DEVNULL, stdout=DEVNULL, stderr=DEVNULL,
+                start_new_session=True, close_fds=True,
+            )
+        except OSError:
+            pass
+
     def on_saved_wifi_clicked(self, _widget):
         """Open the Saved Wi-Fi Networks dialog to view and forget networks."""
         item = self._selected_item()
@@ -2700,9 +2734,15 @@ class NetworkSettingsWindow(Gtk.Window):
         self._notify_changed()
 
 
-def open_network_settings(on_changed=None):
-    """Open the unified NetworkManager-style Network Connections / Settings window."""
-    win = NetworkSettingsWindow(on_changed=on_changed)
+def open_network_settings(on_changed=None, on_show_wifi=None):
+    """Open the unified NetworkManager-style Network Connections / Settings window.
+
+    Args:
+        on_changed (callable or None): called after a change is applied.
+        on_show_wifi (callable or None): opens the Wi-Fi Networks window when
+            running inside the tray; None outside it.
+    """
+    win = NetworkSettingsWindow(on_changed=on_changed, on_show_wifi=on_show_wifi)
     win.show_all()
     win.present()
     if Gtk.main_level() == 0:

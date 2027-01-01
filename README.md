@@ -51,6 +51,16 @@ All VPN backend packages (`openvpn`, `wireguard-tools`, `strongswan`, `mpd5`) ar
 
 If the desktop environment supports XDG then you can simply log out, or restart the computer. NetworkMgr should start automatically at login time.
 
+### Choosing a Wi-Fi network without the tray icon
+
+Open **Network Settings** from the application menu and press **Wi-Fi Networks...**. The window lists the networks in range with their signal and security. From it you can connect, disconnect, and turn Wi-Fi on or off, using only the keyboard, and screen readers can read it as text. The same window opens from the tray menu (**Wi-Fi Networks...**) and from a terminal:
+
+```shell
+networkmgr --show-networks &
+```
+
+If NetworkMgr is already running, that command asks the running instance to open the window instead of starting a second tray icon. Only one NetworkMgr runs per user and display.
+
 ## Managing Translations
 To create a translation file.
 ```shell
